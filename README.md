@@ -1,6 +1,8 @@
 # StageLens — AI Edge Director for Stage Performances
 
 > One fixed camera + one edge AI accelerator → near-professional stage footage, in real time, with no camera operator and no cloud.
+>
+> **Where we are:** the Stage I PC prototype runs the full pipeline on a CPU at about 5 FPS (detection is ~95% of the time). Real-time on the UGen300 is the Stage II target (≥ 30 FPS, ≤ 100 ms) and has not been measured yet.
 
 ![StageLens before/after](assets/before_after.gif)
 
@@ -114,14 +116,14 @@ The per-frame code lives in [`src/pipeline.py`](src/pipeline.py).
 
 ### Requirements
 
-- Python 3.10+
-- Windows / Linux / macOS
-- Optional: NVIDIA GPU for faster prototyping
+- Python 3.10+ (developed and tested on Ubuntu Linux with Python 3.12; other platforms are untested)
+- Optional: NVIDIA GPU for faster prototyping (the CUDA path is not tested yet)
+- `ffmpeg` on the PATH to keep the original audio (otherwise the bundled `imageio-ffmpeg` is used)
 
 ### Install
 
 ```bash
-git clone https://github.com/<your-account>/stagelens.git
+git clone https://github.com/quakquakduck/stagelens.git
 cd stagelens
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
@@ -130,6 +132,8 @@ python scripts/download_models.py
 ```
 
 ### Run
+
+> No sample video is included (see [`samples/README.md`](samples/README.md)). Put any fixed-camera stage video in `samples/` first, for example as `samples/demo.mp4`. Best results: 1 to 6 performers, full bodies in frame, 1080p or better.
 
 ```bash
 # Process a video file, show side-by-side debug view
