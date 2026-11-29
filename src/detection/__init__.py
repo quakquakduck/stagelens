@@ -12,7 +12,7 @@ def make_backend(cfg) -> PoseBackend:
     elif cfg.backend == "hailo":
         from .hailo_backend import HailoBackend
 
-        backend = HailoBackend()
+        backend = HailoBackend(cfg.hailo)
     else:
         raise ValueError(f"unknown backend: {cfg.backend}")
     if cfg.infer_long_side and cfg.infer_long_side > 0:

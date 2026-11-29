@@ -26,6 +26,21 @@ class DetectionConfig:
 
 
 @dataclass
+class HailoConfig:
+    det_hef: str = "models/hailo/yolox_m_humanart.hef"
+    pose_hef: str = "models/hailo/rtmpose_m_body7.hef"
+    det_format: str = "auto"            # auto | yolox（DFC 截在 head convs）| hailo_nms（HEF 內含 NMS）
+    det_logits: bool = True             # yolox 輸出尚未過 sigmoid
+    det_score_thr: float = 0.3          # 與 rtmlib 對內含 NMS 的 YOLOX 所用門檻相同
+    det_nms_iou: float = 0.5
+    det_rgb: bool = False               # Stage I 的 YOLOX 吃 BGR；Model Zoo 模型多半吃 RGB
+    det_pad_center: bool = False        # Stage I 的 YOLOX 貼左上；Model Zoo 模型多半置中
+    person_class_id: int = 0
+    max_persons: int = 20
+    pose_normalize_on_host: bool = False  # HEF 沒有內建 normalization 時設為 true
+
+
+@dataclass
 class TrackerConfig:
     iou_thr: float = 0.3
     max_age: int = 15
@@ -95,6 +110,7 @@ class Config:
     max_frames: int | None = None
     timings_csv: str | None = "out/timings.csv"
     detection: DetectionConfig = field(default_factory=DetectionConfig)
+    hailo: HailoConfig = field(default_factory=HailoConfig)
     tracker: TrackerConfig = field(default_factory=TrackerConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
     framing: FramingConfig = field(default_factory=FramingConfig)
@@ -244,6 +260,7 @@ def _finalize(cfg: Config) -> None:
     check("backend", cfg.backend, BACKENDS)
     check("detection.model", cfg.detection.model, POSE_MODELS)
     check("detection.mode", cfg.detection.mode, POSE_MODES)
+    check("hailo.det_format", cfg.hailo.det_format, ("auto", "yolox", "hailo_nms"))
     check("framing.interp", cfg.framing.interp, INTERPS)
 
     if cfg.input is not None:
