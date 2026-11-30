@@ -311,6 +311,17 @@ def _finalize(cfg: Config) -> None:
     if cfg.framing.zoom_max < 1:
         raise ValueError("framing.zoom_max must be >= 1")
     f = cfg.framing
+    # 主角選擇參數：不論 lead_enabled 都檢查，預設值都合法；之後打開開關時才不會遇到壞設定
     if not f.lead_ratio_on > f.lead_ratio_off >= 1:
         raise ValueError("framing.lead_ratio_on > framing.lead_ratio_off >= 1 required, "
                          f"got {f.lead_ratio_on} / {f.lead_ratio_off}")
+    if not f.lead_min_energy > 0:
+        raise ValueError(f"framing.lead_min_energy must be > 0, got {f.lead_min_energy}")
+    if not f.lead_window_s > 0:
+        raise ValueError(f"framing.lead_window_s must be > 0, got {f.lead_window_s}")
+    for name in ("lead_lag_s", "lead_on_s", "lead_off_s", "lead_min_hold_s"):
+        if not getattr(f, name) >= 0:
+            raise ValueError(f"framing.{name} must be >= 0, got {getattr(f, name)}")
+    if int(f.lead_max_group) < 1:
+        raise ValueError(f"framing.lead_max_group must be >= 1, got {f.lead_max_group}")
+    f.lead_max_group = int(f.lead_max_group)

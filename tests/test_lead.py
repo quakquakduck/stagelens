@@ -39,6 +39,15 @@ def run(planner, frames, start=0, **kw):
     return out
 
 
+def until_lead(planner, limit=5 * FPS):
+    """跑到出現主角為止（有上限，回歸時不會卡住），回傳下一個 k。"""
+    for k in range(limit):
+        planner.update(stage(k))
+        if planner.lead_ids:
+            return k + 1
+    raise AssertionError("no lead selected")
+
+
 def test_single_mover_becomes_lead(lead_cfg, framing_cfg):
     planner = TargetPlanner(W, H, FPS, lead_cfg)
     run(planner, int(0.5 * FPS))
@@ -72,30 +81,27 @@ def test_short_pause_keeps_lead_long_pause_returns_to_group(lead_cfg):
     assert planner.lead_ids == ()
 
 
-def test_short_burst_before_min_hold_does_not_switch(lead_cfg):
-    planner = TargetPlanner(W, H, FPS, lead_cfg)
-    k = 0
-    while planner.lead_ids == ():
-        planner.update(stage(k))
-        k += 1
+@pytest.mark.parametrize("min_hold, keeps", [(2.0, True), (0.0, False)])
+def test_burst_longer_than_off_s_needs_min_hold(lead_cfg, min_hold, keeps):
+    """旁邊的人剛好在主角選定後大動作 1.5 秒（> lead_off_s = 0.5）：
+    min_hold = 2 時舊主角撐住；min_hold = 0 時同一段會退出（證明測到的是 min_hold）。"""
+    cfg = dataclasses.replace(lead_cfg, lead_off_s=0.5, lead_min_hold_s=min_hold)
+    planner = TargetPlanner(W, H, FPS, cfg)
+    k = until_lead(planner)
     assert planner.lead_ids == (1,)
-    for _ in range(int(0.3 * FPS)):                       # 旁邊的人短暫（0.3 秒）大動作，主角還沒滿 min_hold
-        s = wave(k)
+    dropped = False
+    for _ in range(int(1.5 * FPS)):
         persons = stage(k)
-        persons[0] = make_person(300 + s * 240, 400, 400, track_id=0)
+        persons[0] = make_person(300 + wave(k) * 240, 400, 400, track_id=0)
         planner.update(persons)
         k += 1
-        assert planner.lead_ids == (1,)
-    run(planner, 2 * FPS, start=k)
-    assert planner.lead_ids == (1,)
+        dropped |= 1 not in planner.lead_ids
+    assert dropped is not keeps
 
 
 def test_sustained_stronger_challenger_switches_after_min_hold(lead_cfg):
     planner = TargetPlanner(W, H, FPS, lead_cfg)
-    k = 0
-    while planner.lead_ids == ():
-        planner.update(stage(k))
-        k += 1
+    k = until_lead(planner)
     for i in range(3 * FPS):                              # 剛選定就出現更強、持續的挑戰者
         s = wave(k)
         persons = stage(k)
@@ -118,14 +124,19 @@ def test_duo_among_static_side_performers(lead_cfg):
     assert np.allclose(target, compute_target(persons[1:2] + persons[3:4], W, H, lead_cfg), atol=60)
 
 
-def test_more_movers_than_max_group_frames_everyone(lead_cfg):
+def test_more_movers_than_max_group_frames_everyone(lead_cfg, framing_cfg):
     planner = TargetPlanner(W, H, FPS, lead_cfg)
+    off = TargetPlanner(W, H, FPS, framing_cfg)
     for k in range(3 * FPS):
         persons = stage(k) + [make_person(1200 - wave(k) * 60, 400, 400, track_id=3),
                               make_person(700 + wave(k) * 60, 400, 400, track_id=4)] + \
             [make_person(x, 400, 400, track_id=5 + i) for i, x in enumerate((100, 1800, 1400))]
-        planner.update(persons)
-    assert len(planner.lead.ratio) == 8 and planner.lead_ids == ()
+        target = planner.update(persons)
+        group = off.update(persons)
+    assert sorted(planner.lead._lead) == [1, 3, 4]        # 三個人都達標，但超過 lead_max_group = 2
+    assert planner.lead_ids == ()
+    assert np.allclose(target, group)                     # 框全體
+    assert all(st[0] == 0.0 for st in planner.lead._lead.values())   # 框全體期間不累積 min_hold
 
 
 def test_lead_disappears_falls_back_to_group(lead_cfg):
@@ -158,19 +169,114 @@ def test_stale_frames_do_not_change_energy(lead_cfg):
     assert planner.lead.energy == energy and planner.lead._t == t
 
 
-def test_detect_every_dt_uses_frames_since_last_fresh(lead_cfg):
-    planner = TargetPlanner(W, H, FPS, lead_cfg)
-    persons = stage(0)
-    for k in range(6):
+def test_detect_every_matches_every_frame(lead_cfg):
+    """detect_every = 2（中間幀沿用舊結果、fresh=False）：時間軸、能量與主角都和每幀偵測一致。"""
+    every1 = TargetPlanner(W, H, FPS, lead_cfg)
+    every2 = TargetPlanner(W, H, FPS, lead_cfg)
+    persons = None
+    for k in range(3 * FPS):
+        every1.update(stage(k))
         if k % 2 == 0:
-            persons = stage(k // 2)
-        planner.update(persons, fresh=k % 2 == 0)
-    assert np.isclose(planner.lead._t, 2 / FPS * 2)       # 3 次新偵測，第一次 dt = 0
+            persons = stage(k)
+        every2.update(persons, fresh=k % 2 == 0)
+        if k == FPS // 2:
+            assert every2.lead.energy                     # 已過 lead_lag_s，有能量
+    last_fresh = (3 * FPS - 1) // 2 * 2
+    assert np.isclose(every2.lead._t, last_fresh / FPS)
+    assert every1.lead_ids == every2.lead_ids == (1,)
+    for t, e in every1.lead.energy.items():
+        assert np.isclose(every2.lead.energy[t], e, rtol=0.15, atol=0.02)
 
 
-def test_lead_ratio_validation():
+def test_on_s_exact_despite_float_accumulation(lead_cfg):
+    """30 次 dt = 1/30 相加 < 1.0；lead_on_s = 1.0 仍應在剛好 30 次後成立（EPS 容差）。"""
+    from src.framing.lead import LeadSelector
+    sel = LeadSelector(dataclasses.replace(lead_cfg, lead_on_s=1.0))
+    hot = None
+    for k in range(4 * FPS):
+        sel.update(stage(k), 1 / FPS if k else 0.0)
+        if 1 in sel._on and sel._on[1] > 0 and hot is None:
+            hot = k
+        if sel.lead_ids:
+            break
+    assert sel.lead_ids == (1,) and k - hot == FPS - 1
+
+
+def test_nan_keypoints_do_not_poison_others(lead_cfg):
+    planner = TargetPlanner(W, H, FPS, lead_cfg)
+    for k in range(3 * FPS):
+        persons = stage(k)
+        bad = persons[0]
+        bad.keypoints[3] = np.nan
+        if k % 7 == 0:
+            bad.bbox[3] = np.nan
+        planner.update(persons)
+    assert all(np.isfinite(v) for v in planner.lead.energy.values())
+    assert all(np.isfinite(v) for v in planner.lead.ratio.values())
+    assert planner.lead_ids == (1,)
+
+
+def test_reset_behaves_like_new_planner(lead_cfg):
+    used = TargetPlanner(W, H, FPS, lead_cfg)
+    run(used, 3 * FPS, mover_amp=120.0)
+    used.reset()
+    new = TargetPlanner(W, H, FPS, lead_cfg)
+    for k in range(3 * FPS):
+        a, b = used.update(stage(k)), new.update(stage(k))
+        assert np.allclose(a, b) and used.lead_ids == new.lead_ids
+    assert used._frame == new._frame
+
+
+def test_pipeline_flag_off_identical_and_detect_every(monkeypatch):
+    """整條 Pipeline（假 backend，detect_every = 2）：開關關閉 vs 開啟但永不觸發，裁切與 HUD 完全相同；
+    真的開啟時選到中間的人，HUD 顯示主角。"""
+    from src.pipeline import Pipeline
+
+    class FakeBackend:
+        name = "fake"
+
+        def __init__(self):
+            self.k = 0
+
+        def infer(self, frame):
+            out = stage(self.k)
+            self.k += 2
+            return out
+
+        def close(self):
+            pass
+
+    def make(*sets):
+        cfg = load_config(["--set", "lighting.enabled=false", "--set", "detect_every=2", *sets])
+        return Pipeline(cfg, W, H, FPS, backend=FakeBackend())
+
+    off = make()
+    never = make("--set", "framing.lead_enabled=true", "--set", "framing.lead_ratio_on=1000000000.0")
+    on = make("--set", "framing.lead_enabled=true")
+    frame = np.zeros((H, W, 3), np.uint8)
+    for i in range(3 * FPS):
+        _, ra = off.process(i, frame, i / FPS)
+        _, rb = never.process(i, frame, i / FPS)
+        _, rc = on.process(i, frame, i / FPS)
+        assert np.array_equal(ra.crop, rb.crop) and ra.lead_ids == rb.lead_ids == ()
+        assert off.hud_lines(3)[-1] == never.hud_lines(3)[-1]
+    assert rc.lead_ids == (1,) and "lead #1" in on.hud_lines(3)[-1]
+
+
+@pytest.mark.parametrize("sets", [
+    ["framing.lead_ratio_on=1.2", "framing.lead_ratio_off=1.4"],
+    ["framing.lead_min_energy=0"],
+    ["framing.lead_window_s=0"],
+    ["framing.lead_lag_s=-0.1"],
+    ["framing.lead_min_hold_s=-1"],
+    ["framing.lead_max_group=0"],
+])
+def test_lead_param_validation(sets):
     with pytest.raises(SystemExit):
-        load_config(["--set", "framing.lead_ratio_on=1.2", "--set", "framing.lead_ratio_off=1.4"])
+        load_config([a for kv in sets for a in ("--set", kv)])
+
+
+def test_lead_defaults():
     cfg = load_config([])
     assert cfg.framing.lead_enabled is False
 
@@ -182,6 +288,15 @@ def test_head_cut_metric():
     assert head_cut(p, (600, eyes_y - 5, 1300, 1080))     # 頭頂被切
     assert head_cut(p, (950, 0, 1700, 1080))              # 一側眼耳超出左邊（但人大半在框內）
     assert not head_cut(p, (1400, 0, 1900, 1080))         # 人完全在框外：不算
+    # 頭頂估計超出原畫面頂端、裁切框也貼著頂端：不是裁切造成的，不算
+    top = make_person(960, 10, 600)
+    assert not head_cut(top, (600, 0, 1300, 1080))
+    assert head_cut(top, (600, 5, 1300, 1080))
+    # 倒立：頭在下面，被框的下緣切到
+    inv = make_person(960, 300, 600)
+    inv.keypoints[:, 1] = 1200 - inv.keypoints[:, 1]
+    assert not head_cut(inv, (600, 0, 1300, 1080))
+    assert head_cut(inv, (600, 0, 1300, 850))
 
 
 def test_quality_metrics_lead_and_head_cut(framing_cfg):
@@ -194,4 +309,20 @@ def test_quality_metrics_lead_and_head_cut(framing_cfg):
     assert q["head_cut_ratio"] == 0.5
     assert q["lead_active_ratio"] == 0.5
     assert q["lead_complete_ratio"] == 0.0                # 框底 630 切到腳
-    assert m.per_second()[0]["lead"] == 0.5
+    assert m.per_second() == [{"s": 0, "n": 2, "zoom": 1920 / 1120, "lead": 0.5}]
+
+
+def test_quality_metrics_lead_complete_with_side_performer_cut(framing_cfg):
+    """主角完整、旁邊的人故意被切掉：主角完整率 100%，全體完整率 0%；每秒統計分開兩秒，含幀數。"""
+    m = QualityMetrics(W, H, framing_cfg)
+    lead, side = make_person(960, 300, 600, track_id=3), make_person(1700, 300, 600, track_id=4)
+    crop = np.array([500, 0, 1420, 1080 * 920 / 1920 * 1920 / 920])
+    crop[3] = 1000.0
+    for i in range(6):
+        m.update(FrameResult(i, i / 4, [lead, side], crop=crop, lead_ids=(3,) if i < 4 else ()))
+    q = m.summary()
+    assert q["lead_complete_ratio"] == 1.0 and q["subject_complete_ratio"] == 0.0
+    assert q["lead_active_ratio"] == 4 / 6
+    assert [(d["s"], d["n"], d["lead"]) for d in m.per_second()] == [(0, 4, 1.0), (1, 2, 0.0)]
+    m.update(FrameResult(6, float("nan"), [lead], crop=crop))        # 非有限時間戳：不進每秒統計
+    assert sum(d["n"] for d in m.per_second()) == 6

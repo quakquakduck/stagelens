@@ -6,9 +6,10 @@
 | 平順度       | 裁切中心二階差分（加速度）的平均絕對值，越低越穩         |
 | 平均放大倍率 | W / 裁切寬度，證明「動作不再看起來很小」                 |
 | 臉部過曝比例 | 臉部 ROI 中 L > highlight_thr 的像素比例，修正前 vs 後   |
-| 切頭比例     | 有人在畫面內（≥50% 可見關鍵點在框內）的幀中，有人頭部     |
-|              | 關鍵點（0–4）超出左右邊，或頭頂（最高頭部點 − 8% 框高）  |
-|              | 高於裁切框上緣的比例                                     |
+| 切頭比例     | 分母：有有效人物的幀（subject_frames）。分子：其中有在畫面 |
+|              | 內的人（≥50% 可見關鍵點在框內）頭部關鍵點（0–4）超出左右 |
+|              | 或下緣，或頭頂（最高頭部點 − 8% 框高，最多到原畫面頂端）  |
+|              | 高於裁切框上緣的幀                                       |
 | 主角完整率   | 有選定主角的幀中，主角可見關鍵點全部在框內的比例         |
 """
 from __future__ import annotations
@@ -53,7 +54,7 @@ class QualityMetrics:
             self.cut_frames += int(any(head_cut(p, res.crop) for p in valid))
 
         self.frames += 1
-        sec = self._per_s[int(res.timestamp)]
+        sec = self._per_s[int(res.timestamp)] if np.isfinite(res.timestamp) else [0.0, 0, 0]
         sec[0] += self.zooms[-1]
         sec[1] += 1
         if res.lead_ids:
@@ -72,8 +73,8 @@ class QualityMetrics:
                 self.face_after.append(f.over_after)
 
     def per_second(self) -> list[dict]:
-        """每秒的平均放大倍率與主角幀比例（只寫進 JSON）。"""
-        return [{"s": k, "zoom": v[0] / v[1], "lead": v[2] / v[1]} for k, v in sorted(self._per_s.items())]
+        """每秒的平均放大倍率、主角幀比例與幀數 n（只寫進 JSON）。"""
+        return [{"s": k, "n": v[1], "zoom": v[0] / v[1], "lead": v[2] / v[1]} for k, v in sorted(self._per_s.items())]
 
     def summary(self) -> dict[str, float | None]:
         c = np.array(self.centers, dtype=np.float64).reshape(-1, 2)
@@ -114,6 +115,8 @@ def head_cut(p: Person, crop) -> bool:
     head = p.keypoints[HEAD][vis[HEAD]]
     if not len(head):
         return False
-    if ((head[:, 0] < x0) | (head[:, 0] > x1)).any():
+    if ((head[:, 0] < x0) | (head[:, 0] > x1) | (head[:, 1] > y1)).any():
         return True
-    return bool(head[:, 1].min() - HEAD_TOP_PAD * (p.bbox[3] - p.bbox[1]) < y0)
+    # 頭頂估計最多到原畫面頂端：原畫面本來就切到的頭不算裁切造成的
+    top = max(float(head[:, 1].min() - HEAD_TOP_PAD * (p.bbox[3] - p.bbox[1])), 0.0)
+    return bool(top < y0)

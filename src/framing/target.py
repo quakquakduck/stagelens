@@ -66,6 +66,8 @@ class TargetPlanner:
         # 主角選擇（預設關閉）：關閉時 update() 與原本的程式路徑完全相同
         self.fps = fps
         self.lead = LeadSelector(cfg) if getattr(cfg, "lead_enabled", False) else None
+        if self.lead is not None and not fps > 0:
+            raise ValueError(f"lead selection needs fps > 0, got {fps}")
         self.lead_ids: tuple[int, ...] = ()
         self._last_fresh: int | None = None
 
@@ -96,6 +98,7 @@ class TargetPlanner:
 
     def reset(self) -> None:
         self._history.clear()
+        self._frame = 0
         if self.lead is not None:
             self.lead.reset()
             self.lead_ids = ()

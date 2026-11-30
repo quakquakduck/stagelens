@@ -11,6 +11,9 @@
   ratio < lead_ratio_off 連續 lead_off_s 秒、且已當了至少 lead_min_hold_s 秒 → 退出；
   沒出現在這次偵測 → 立刻退出。換主角 = 新的人進來、舊的人退出，不需要另外的規則。
 - 主角人數為 1 ～ lead_max_group 且少於全部人數時，運鏡只框主角；否則框全體。
+  框全體的期間主角的「已當秒數」歸零：min_hold 只算真的被框的時間。
+- 時間是累加 dt 得到的，比較秒數門檻時留 EPS 容差（30 次 1/30 相加 = 0.99999…）。
+- 非有限值（NaN / inf）的關鍵點不參與位移；能量樣本非有限時丟掉，不會汙染別人的中位數。
 """
 from __future__ import annotations
 
@@ -19,6 +22,8 @@ from collections import deque
 import numpy as np
 
 from ..datatypes import Person
+
+EPS = 1e-6     # 秒；累加浮點誤差的容差
 
 
 class LeadSelector:
@@ -43,27 +48,29 @@ class LeadSelector:
             if tid < 0:
                 continue
             seen.add(tid)
-            vis = p.visible()
+            vis = p.visible() & np.isfinite(p.keypoints).all(1)
             hist = self._hist.setdefault(tid, deque())
             ref = None
-            while hist and hist[0][0] <= self._t - lag:
+            while hist and hist[0][0] <= self._t - lag + EPS:
                 ref = hist.popleft()
             if ref is not None:
                 hist.appendleft(ref)                  # 保留作為下一次的參考
                 both = vis & ref[2]
                 span = self._t - ref[0]
-                if both.any() and span > 0:
-                    bh = max(float(p.bbox[3] - p.bbox[1]), 1.0)
+                bh = float(p.bbox[3] - p.bbox[1])
+                if both.any() and span > 0 and np.isfinite(bh):
                     disp = np.linalg.norm(p.keypoints[both] - ref[1][both], axis=1).mean()
-                    self._samples.setdefault(tid, deque()).append((self._t, float(disp / bh / span)))
-            hist.append((self._t, p.keypoints.copy(), vis.copy()))
+                    e = float(disp / max(bh, 1.0) / span)
+                    if np.isfinite(e):
+                        self._samples.setdefault(tid, deque()).append((self._t, e))
+            hist.append((self._t, p.keypoints.copy(), vis))
         for tid in list(self._hist):
             if tid not in seen:                       # 沒出現在這次偵測：重新累積
                 self._hist.pop(tid, None)
                 self._samples.pop(tid, None)
         self.energy = {}
         for tid, dq in self._samples.items():
-            while dq and dq[0][0] <= self._t - self.cfg.lead_window_s:
+            while dq and dq[0][0] <= self._t - self.cfg.lead_window_s + EPS:
                 dq.popleft()
             if dq:
                 self.energy[tid] = float(np.mean([e for _, e in dq]))
@@ -96,15 +103,18 @@ class LeadSelector:
                 st = self._lead[t]
                 st[0] += dt
                 st[1] = st[1] + dt if self.ratio[t] < c.lead_ratio_off else 0.0
-                if st[1] >= c.lead_off_s and st[0] >= c.lead_min_hold_s:
+                if st[1] >= c.lead_off_s - EPS and st[0] >= c.lead_min_hold_s - EPS:
                     del self._lead[t]
             else:
                 self._on[t] = self._on.get(t, 0.0) + dt if hot else 0.0
-                if self._on[t] >= c.lead_on_s:
+                if self._on[t] >= c.lead_on_s - EPS:
                     del self._on[t]
                     self._lead[t] = [0.0, 0.0]
         leads = sorted(self._lead, key=lambda t: -e[t])
         self.lead_ids = tuple(leads) if 0 < len(leads) <= c.lead_max_group and len(leads) < len(ids) else ()
+        if not self.lead_ids:
+            for st in self._lead.values():            # 框全體時不累積已當秒數
+                st[0] = 0.0
         return self.lead_ids
 
     def reset(self) -> None:
