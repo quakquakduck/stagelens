@@ -200,11 +200,11 @@ Hailo options live under `hailo:` in [`configs/default.yaml`](configs/default.ya
 | Auto-framing + smoothing | ✅ Done, checked on 4 clips |
 | Face lighting restoration | 🟨 Implemented; evaluated on synthetic over-exposure only ([`docs/lighting_eval.md`](docs/lighting_eval.md): lowers face brightness error by 13–16% at gain 1.5–4 and dims blown-out highlights, but does not recover clipped detail); not yet shown on real stage footage |
 | Split-screen debug view | ✅ Done |
-| Unit tests | ✅ 82 passing (`pytest tests`; no models or GPU needed). The 2 on-device tests skip without a UGen300; a few others skip depending on installed packages (`onnx`, `hailo_platform`) |
+| Unit tests | ✅ 98 passing (`pytest tests`; no models or GPU needed). The 2 on-device tests skip without a UGen300; a few others skip depending on installed packages (`onnx`, `hailo_platform`) |
 | UGen300 (Hailo) backend | ✅ Done: precompiled YOLOv8m-pose HEF, async inference, measured on 4 clips ([`docs/ugen300.md`](docs/ugen300.md)) |
 | Optional YOLOX + RTMPose Hailo path | 🟨 Host-side code and tooling done (pre/post-processing checked against rtmlib and through ONNX emulation); HEFs not compiled, not run on the device ([`docs/hailo_port.md`](docs/hailo_port.md)) |
-| Power measurement / full-power (3 A) numbers | ⬜ Not done (all UGen300 numbers are at 1.5 A, reduced-performance mode) |
-| Multi-performer focus selection | ⬜ Not done |
+| Power measurement / full-power (3 A) numbers | 🟨 Script ready, not measured yet: [`scripts/measure_power.py`](scripts/measure_power.py) measures whole-laptop battery power (`hailortcli measure-power` is not supported on the USB stick). Full-power numbers not done (all UGen300 numbers are at 1.5 A, reduced-performance mode) |
+| Multi-performer focus selection | 🟨 Experimental, off by default: motion-based lead selection frames a duo among still side performers; a near-still soloist is not caught ([results](docs/benchmarks.md#stage-ii-experiment-lead-performer-selection-off-by-default)) |
 | Live stream output (RTMP) | ⬜ Not done |
 | Automatic highlight clips | ⬜ Not done |
 
@@ -284,16 +284,21 @@ stagelens/
 │   ├── hailo_compile.py      # ONNX → HEF (Hailo Dataflow Compiler, x86_64 Linux)
 │   ├── inspect_hef.py        # HEF inputs/outputs + on-device smoke test
 │   ├── check_hailo_parity.py # Hailo path vs CPU path: box recall, keypoint error
+│   ├── eval_lighting.py      # SYNTHETIC over-exposure evaluation of lighting restoration
+│   ├── measure_power.py      # whole-laptop battery power: idle / CPU / UGen300 benchmark
+│   ├── record_demo.sh        # one-command UGen300 demo recording
 │   └── mux_audio.sh          # re-attach the original audio track (fallback)
 ├── tests/                    # pytest, no models or GPU needed
 ├── docs/
 │   ├── benchmarks.md         # measured numbers, test setup, what was and was not verified
 │   ├── ugen300.md            # UGen300 backend: setup, async inference, results
 │   ├── hailo_port.md         # optional YOLOX + RTMPose → HEF porting guide
+│   ├── lighting_eval.md      # SYNTHETIC over-exposure evaluation of lighting restoration
 │   └── presentation/         # Stage I results slides (PDF / PPTX)
 ├── assets/
 │   ├── before_after.gif      # README visual
-│   └── figures/              # before/after stills, Stage I charts, Stage II CPU-vs-NPU charts, architecture diagram
+│   └── figures/              # before/after stills, Stage I charts, Stage II CPU-vs-NPU charts, architecture diagram,
+│                             #   synthetic lighting-eval figure
 ├── demo/                     # demo video (not tracked by git, see demo/README.md)
 ├── samples/                  # input clips go here (not tracked, see samples/README.md)
 ├── models/                   # downloaded weights (not tracked): ONNX files,
@@ -312,7 +317,7 @@ stagelens/
 - ✅ Run detection + pose on the UGen300 (precompiled YOLOv8m-pose HEF, async inference)
 - ✅ Measure FPS and latency on the target hardware (61.4–65.9 FPS, 12–13 ms median, at 1.5 A)
 - 🟨 Optional YOLOX + RTMPose HEF path (host-side code and tooling done, HEFs not compiled)
-- ⬜ Measure power, and re-measure at full power (3 A USB-C supply)
+- ⬜ Measure power (script ready: `scripts/measure_power.py`, whole-laptop battery power), and re-measure at full power (3 A USB-C supply)
 - 🟨 Multi-performer focus selection: experimental motion-based lead selection, off by default (`--set framing.lead_enabled=true`, [results](docs/benchmarks.md#stage-ii-experiment-lead-performer-selection-off-by-default))
 - ⬜ Live stream output (RTMP) and automatic highlight clips
 - ⬜ Packaged "plug in and press start" box for schools and dance studios
