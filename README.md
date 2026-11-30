@@ -79,7 +79,10 @@ The ASUS UGen300 (Hailo-10H, up to 40 TOPS INT4, 8 GB dedicated memory, M.2 or U
 
 ## System Architecture
 
-<!-- architecture figure: assets/figures/architecture.png -->
+![StageLens Stage II architecture](assets/figures/architecture.png)
+
+<details><summary>Text version</summary>
+
 ```
  Camera ──► Capture (HDMI/USB) ──► Host PC / mini PC
                                        │
@@ -99,8 +102,10 @@ The ASUS UGen300 (Hailo-10H, up to 40 TOPS INT4, 8 GB dedicated memory, M.2 or U
                          │  • Overlay / encode        │
                          └─────────────┬──────────────┘
                                        ▼
-                         Record (MP4) / Live stream (RTMP)
+                         Record (MP4) / display  (RTMP: planned)
 ```
+
+</details>
 
 **Pipeline per frame**
 
@@ -205,7 +210,9 @@ Hailo options live under `hailo:` in [`configs/default.yaml`](configs/default.ya
 
 > All rows: same laptop (Intel Core i5-11320H, 8 GB RAM), 1080p 60 fps stage clips, output 1920×1080. The CPU row covers clips A–D plus demo2; the UGen300 rows cover clips A–D, with pose detection on the NPU (`--backend hailo`) and everything else on the CPU.
 
-<!-- figures: assets/figures/chart_fps_cpu_vs_npu.png -->
+![Throughput: CPU vs UGen300](assets/figures/chart_fps_cpu_vs_npu.png)
+
+![Latency: CPU vs UGen300](assets/figures/chart_latency_cpu_vs_npu.png)
 
 | Platform | Input | Pipeline | FPS | End-to-end latency |
 |---|---|---|---|---|
@@ -275,7 +282,7 @@ stagelens/
 │   └── presentation/         # Stage I results slides (PDF / PPTX)
 ├── assets/
 │   ├── before_after.gif      # README visual
-│   └── figures/              # before/after stills, zoom timeline, stage-time chart
+│   └── figures/              # before/after stills, Stage I charts, Stage II CPU-vs-NPU charts, architecture diagram
 ├── demo/                     # demo video (not tracked by git, see demo/README.md)
 ├── samples/                  # input clips go here (not tracked, see samples/README.md)
 ├── models/                   # downloaded weights (not tracked): ONNX files,

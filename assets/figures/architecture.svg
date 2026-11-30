@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1040" viewBox="0 0 1920 1040" font-family="DejaVu Sans, Noto Sans, Helvetica, Arial, sans-serif">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ececf1"/></marker><marker id="ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#22d3ee"/></marker></defs>
+<rect x="0" y="0" width="1920" height="1040" fill="#0b0b10"/>
+<text x="40" y="52" font-size="32" fill="#ececf1" font-weight="bold" text-anchor="start" dominant-baseline="middle">StageLens Stage II: pose detection on the ASUS UGen300 NPU</text>
+<text x="40" y="96" font-size="19" fill="#a1a1aa" font-weight="normal" text-anchor="start" dominant-baseline="middle">Host laptop CPU does capture, post-processing and framing; the UGen300 runs the pose network over USB.</text>
+<rect x="40" y="230" width="270" height="130" rx="12" fill="#14141c" stroke="#3a3a46" stroke-width="1.5"/>
+<text x="175.0" y="267.0" font-size="20" fill="#ececf1" font-weight="bold" text-anchor="middle" dominant-baseline="middle">Camera / video file</text>
+<text x="175.0" y="295.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">1080p, 60 fps</text>
+<text x="175.0" y="323.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">(+ original audio)</text>
+<rect x="370" y="180" width="470" height="230" rx="16" fill="#101017" stroke="#a1a1aa" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="390" y="206" font-size="17" fill="#a1a1aa" font-weight="bold" text-anchor="start" dominant-baseline="middle">HOST CPU</text>
+<rect x="400" y="230" width="410" height="130" rx="12" fill="#14141c" stroke="#3a3a46" stroke-width="1.5"/>
+<text x="605.0" y="267.0" font-size="20" fill="#ececf1" font-weight="bold" text-anchor="middle" dominant-baseline="middle">Capture + letterbox</text>
+<text x="605.0" y="295.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">read frame</text>
+<text x="605.0" y="323.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">letterbox to model input (every 2nd frame)</text>
+<rect x="1040" y="180" width="840" height="230" rx="16" fill="#101017" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="1060" y="206" font-size="17" fill="#22d3ee" font-weight="bold" text-anchor="start" dominant-baseline="middle">ASUS UGen300  ·  Hailo-10H NPU</text>
+<rect x="1070" y="230" width="780" height="130" rx="12" fill="#0d2a33" stroke="#22d3ee" stroke-width="2.5"/>
+<text x="1460.0" y="267.0" font-size="20" fill="#22d3ee" font-weight="bold" text-anchor="middle" dominant-baseline="middle">YOLOv8m-pose (.hef)</text>
+<text x="1460.0" y="295.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">person boxes + 17 keypoints per person</text>
+<text x="1460.0" y="323.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">async: runs while the CPU renders the in-between frames</text>
+<path d="M310,295 L392,295" fill="none" stroke="#ececf1" stroke-width="2.5" marker-end="url(#ah)"/>
+<path d="M810,295 L1062,295" fill="none" stroke="#22d3ee" stroke-width="3" marker-end="url(#ahc)"/>
+<text x="936" y="270" font-size="18" fill="#22d3ee" font-weight="bold" text-anchor="middle" dominant-baseline="middle">USB</text>
+<text x="936" y="322" font-size="15" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">input tensor</text>
+<path d="M1460,360 L1460,500 L158.0,500 L158.0,622" fill="none" stroke="#22d3ee" stroke-width="3" marker-end="url(#ahc)"/>
+<text x="1180" y="478" font-size="17" fill="#22d3ee" font-weight="bold" text-anchor="middle" dominant-baseline="middle">USB  ·  raw output tensors back to host</text>
+<rect x="20" y="570" width="1606" height="260" rx="16" fill="#101017" stroke="#a1a1aa" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="40" y="596" font-size="17" fill="#a1a1aa" font-weight="bold" text-anchor="start" dominant-baseline="middle">HOST CPU  ·  every frame (decode + tracker on detect frames)</text>
+<rect x="40" y="630" width="236" height="170" rx="12" fill="#14141c" stroke="#3a3a46" stroke-width="1.5"/>
+<text x="158.0" y="687.0" font-size="20" fill="#ececf1" font-weight="bold" text-anchor="middle" dominant-baseline="middle">Decode + NMS</text>
+<text x="158.0" y="715.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">boxes, scores,</text>
+<text x="158.0" y="743.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">17 keypoints</text>
+<rect x="306" y="630" width="236" height="170" rx="12" fill="#14141c" stroke="#3a3a46" stroke-width="1.5"/>
+<text x="424.0" y="687.0" font-size="20" fill="#ececf1" font-weight="bold" text-anchor="middle" dominant-baseline="middle">IoU tracker</text>
+<text x="424.0" y="715.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">stable person IDs</text>
+<text x="424.0" y="743.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">(detect frames)</text>
+<path d="M276,715 L300,715" fill="none" stroke="#ececf1" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="572" y="630" width="236" height="170" rx="12" fill="#14141c" stroke="#3a3a46" stroke-width="1.5"/>
+<text x="690.0" y="687.0" font-size="20" fill="#ececf1" font-weight="bold" text-anchor="middle" dominant-baseline="middle">Framing</text>
+<text x="690.0" y="715.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">target crop +</text>
+<text x="690.0" y="743.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">smoothed virtual camera</text>
+<path d="M542,715 L566,715" fill="none" stroke="#ececf1" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="838" y="630" width="236" height="170" rx="12" fill="#14141c" stroke="#3a3a46" stroke-width="1.5"/>
+<text x="956.0" y="687.0" font-size="20" fill="#ececf1" font-weight="bold" text-anchor="middle" dominant-baseline="middle">Lighting</text>
+<text x="956.0" y="715.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">restoration</text>
+<text x="956.0" y="743.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">(faces in crop)</text>
+<path d="M808,715 L832,715" fill="none" stroke="#ececf1" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1104" y="630" width="236" height="170" rx="12" fill="#14141c" stroke="#3a3a46" stroke-width="1.5"/>
+<text x="1222.0" y="701.0" font-size="20" fill="#ececf1" font-weight="bold" text-anchor="middle" dominant-baseline="middle">Crop + upscale</text>
+<text x="1222.0" y="729.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">to 1920×1080</text>
+<path d="M1074,715 L1098,715" fill="none" stroke="#ececf1" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1370" y="630" width="236" height="170" rx="12" fill="#14141c" stroke="#3a3a46" stroke-width="1.5"/>
+<text x="1488.0" y="687.0" font-size="20" fill="#ececf1" font-weight="bold" text-anchor="middle" dominant-baseline="middle">Overlay / compose</text>
+<text x="1488.0" y="715.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">output view,</text>
+<text x="1488.0" y="743.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">optional debug HUD</text>
+<path d="M1340,715 L1364,715" fill="none" stroke="#ececf1" stroke-width="2.5" marker-end="url(#ah)"/>
+<rect x="1666" y="630" width="214" height="170" rx="12" fill="#14141c" stroke="#3a3a46" stroke-width="1.5"/>
+<text x="1773.0" y="673.0" font-size="20" fill="#ececf1" font-weight="bold" text-anchor="middle" dominant-baseline="middle">Output</text>
+<text x="1773.0" y="701.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">MP4 via ffmpeg</text>
+<text x="1773.0" y="729.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">H.264 + original audio</text>
+<text x="1773.0" y="757.0" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="middle" dominant-baseline="middle">or live display</text>
+<path d="M1606,715 L1660,715" fill="none" stroke="#ececf1" stroke-width="2.5" marker-end="url(#ah)"/>
+<line x1="40" y1="870" x2="1880" y2="870" stroke="#2a2a36" stroke-width="1.5"/>
+<text x="40" y="900" font-size="19" fill="#ececf1" font-weight="normal" text-anchor="start" dominant-baseline="middle">Measured (UGen300 at 1.5 A, reduced-performance mode, a lower bound): 61–66 FPS end to end, 12–13 ms median latency per frame.</text>
+<text x="40" y="936" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="start" dominant-baseline="middle">Async: each detect call submits the current frame and returns the previous detect result, so the pose is one detect cycle old (~33 ms at 60 fps).</text>
+<text x="40" y="968" font-size="17" fill="#a1a1aa" font-weight="normal" text-anchor="start" dominant-baseline="middle">Raw NPU (hailortcli run2, 1.5 A): yolov8m_pose 58.9 FPS / 16.5 ms hardware latency.</text>
+</svg>
