@@ -2,7 +2,7 @@
 
 > One fixed camera + one edge AI accelerator → near-professional stage footage, in real time, with no camera operator and no cloud.
 >
-> **Where we are:** the Stage I PC prototype runs the full pipeline on a CPU at about 5 FPS (detection is ~95% of the time). Real-time on the UGen300 is the Stage II target (≥ 30 FPS, ≤ 100 ms) and has not been measured yet.
+> **Where we are:** in Stage II, on the ASUS UGen300 the full pipeline runs at **61–66 FPS at 1080p with ~12–13 ms median latency**, against 4.6–5.8 FPS on the CPU alone. Both Stage II targets (≥ 30 FPS, ≤ 100 ms) are met. These numbers were measured with the UGen300 on a 1.5 A USB-C port, where it runs in reduced-performance mode, so they are a lower bound.
 
 ![StageLens before/after](assets/before_after.gif)
 
@@ -75,23 +75,26 @@ StageLens is an edge AI box that sits between an existing camera and the recorde
 | **Privacy** | Footage frequently contains students and minors; processing locally means raw video never leaves the venue |
 | **Cost** | No per-minute cloud GPU fees; one-time hardware cost suitable for schools |
 
-The ASUS UGen300 (Hailo-10H, up to 40 TOPS INT4, 8 GB dedicated memory, M.2 or USB) fits this exactly: it offloads detection, pose estimation and segmentation from the host CPU so a small, low-power box can run the full pipeline.
+The ASUS UGen300 (Hailo-10H, up to 40 TOPS INT4, 8 GB dedicated memory, M.2 or USB) fits this exactly: it offloads person detection and pose estimation from the host CPU so a small, low-power box can run the full pipeline.
 
 ## System Architecture
 
+<!-- architecture figure: assets/figures/architecture.png -->
 ```
  Camera ──► Capture (HDMI/USB) ──► Host PC / mini PC
                                        │
                          ┌─────────────┴──────────────┐
                          │      ASUS UGen300 (NPU)    │
-                         │  • Person detection        │
-                         │  • Pose estimation         │
-                         │  • Person / face segment.  │
+                         │  YOLOv8m-pose (one call):  │
+                         │  • Person boxes            │
+                         │  • 17 pose keypoints       │
+                         │  (segmentation: not used)  │
                          └─────────────┬──────────────┘
-                                       │ keypoints, boxes, masks
+                                       │ boxes, keypoints
                          ┌─────────────┴──────────────┐
                          │        Host CPU            │
-                         │  • Framing logic + smoothing│
+                         │  • Letterbox, decode + NMS │
+                         │  • Tracking, framing logic │
                          │  • Local tone correction   │
                          │  • Overlay / encode        │
                          └─────────────┬──────────────┘
@@ -110,9 +113,11 @@ The ASUS UGen300 (Hailo-10H, up to 40 TOPS INT4, 8 GB dedicated memory, M.2 or U
 
 The per-frame code lives in [`src/pipeline.py`](src/pipeline.py).
 
+On the UGen300, inference is asynchronous by default: the NPU works on detect frame *n* while the CPU crops, restores and writes the frames in between, so the NPU round trip is hidden behind CPU work. The cost is that the pose used for a frame is one detect cycle older (about 33 ms on 60 fps footage with pose every 2nd frame). Details: [`docs/ugen300.md`](docs/ugen300.md).
+
 ## Quick Start
 
-> Stage I prototype runs on a regular PC (CPU or GPU). The UGen300 backend is planned for Stage II — see [Roadmap](#roadmap).
+> StageLens runs on a regular PC (CPU) or on a PC with the ASUS UGen300 attached (`--backend hailo`, see [Running on the ASUS UGen300](#running-on-the-asus-ugen300)).
 
 ### Requirements
 
@@ -155,9 +160,27 @@ python src/main.py --input samples/demo.mp4 --no-lighting
 | `--view` | `output` | `output`, `split` (raw vs. directed), or `debug` |
 | `--debug` | off | Draw skeletons, boxes, crop window, FPS/latency |
 | `--no-lighting` | off | Disable lighting restoration |
-| `--backend` | `cpu` | Inference backend: `cpu`, `cuda`, `hailo` (Stage II) |
+| `--backend` | `cpu` | Inference backend: `cpu`, `cuda`, or `hailo` (ASUS UGen300) |
 | `--zoom-max` | `2.5` | Maximum virtual zoom factor |
 | `--smooth` | `0.15` | Camera path smoothing (lower = smoother) |
+
+### Running on the ASUS UGen300
+
+Tested on Ubuntu (x86_64) with the UGen300 over USB-C. Full setup steps: [`docs/ugen300.md`](docs/ugen300.md).
+
+1. Install **HailoRT 5.5.0** (runtime, USB driver and the `cp312` Python wheel) and update the stick's firmware to match (`sudo hailo_usb_loader fw-update`). Driver and firmware versions must match. Note that the ASUS UGen Utility ships HailoRT 5.3.0, so installing it would downgrade them.
+2. Download the precompiled Hailo-10H models:
+   ```bash
+   python scripts/download_models.py --hailo    # models/hailo10h/yolov8m_pose.hef and yolov8s_pose.hef
+   ```
+3. Run with the Hailo backend:
+   ```bash
+   python src/main.py --backend hailo --input samples/demo.mp4 --view split
+   # synchronous NPU calls instead of the default async mode
+   python src/main.py --backend hailo --set hailo.async_infer=false --input samples/demo.mp4
+   ```
+
+Hailo options live under `hailo:` in [`configs/default.yaml`](configs/default.yaml). `hailo.async_infer` is `true` by default. An optional two-stage path, `hailo.model_family: yolox_rtmpose`, runs the Stage I YOLOX + RTMPose models on the NPU instead; it needs HEFs you compile yourself with the Hailo Dataflow Compiler (see [`docs/hailo_port.md`](docs/hailo_port.md)).
 
 ## Project Status
 
@@ -170,34 +193,49 @@ python src/main.py --input samples/demo.mp4 --no-lighting
 | Auto-framing + smoothing | ✅ Done, checked on 4 clips |
 | Face lighting restoration | 🟨 Implemented; effect not yet demonstrated (needs closer, over-exposed footage) |
 | Split-screen debug view | ✅ Done |
-| Unit tests | ✅ 55 tests (`pytest tests`; no models or GPU needed, UGen300 device tests skip without the device) |
-| UGen300 (Hailo) backend | ✅ Default: precompiled Model Zoo `yolov8m_pose.hef` runs on the device ([`docs/ugen300.md`](docs/ugen300.md)). 🟨 Optional YOLOX + RTMPose path: host-side pre/post-processing checked against rtmlib and through ONNX emulation; HEF compilation and on-device runs pending ([`docs/hailo_port.md`](docs/hailo_port.md)) |
-| Multi-performer focus selection | ⬜ Stage II |
-| Live stream output (RTMP) | ⬜ Stage II |
-| Automatic highlight clips | ⬜ Stage II |
+| Unit tests | ✅ 53 passing (`pytest tests`; no models or GPU needed). The 2 on-device tests skip without a UGen300; a few others skip depending on installed packages (`onnx`, `hailo_platform`) |
+| UGen300 (Hailo) backend | ✅ Done: precompiled YOLOv8m-pose HEF, async inference, measured on 4 clips ([`docs/ugen300.md`](docs/ugen300.md)) |
+| Optional YOLOX + RTMPose Hailo path | 🟨 Host-side code and tooling done (pre/post-processing checked against rtmlib and through ONNX emulation); HEFs not compiled, not run on the device ([`docs/hailo_port.md`](docs/hailo_port.md)) |
+| Power measurement / full-power (3 A) numbers | ⬜ Not done (all UGen300 numbers are at 1.5 A, reduced-performance mode) |
+| Multi-performer focus selection | ⬜ Not done |
+| Live stream output (RTMP) | ⬜ Not done |
+| Automatic highlight clips | ⬜ Not done |
 
 ## Performance
 
-> Measured on the Stage I prototype. Numbers are updated as development continues; UGen300 results will be added in Stage II.
+> All rows: same laptop (Intel Core i5-11320H, 8 GB RAM), 1080p 60 fps stage clips, output 1920×1080. The CPU row covers clips A–D plus demo2; the UGen300 rows cover clips A–D, with pose detection on the NPU (`--backend hailo`) and everything else on the CPU.
+
+<!-- figures: assets/figures/chart_fps_cpu_vs_npu.png -->
 
 | Platform | Input | Pipeline | FPS | End-to-end latency |
 |---|---|---|---|---|
 | Intel Core i5-11320H (CPU only) | 1080p, 60 fps clips | framing + lighting (full) | 4.6 – 5.8 | 144 – 260 ms median over all frames; ~300 ms on frames that run detection |
-| Intel Core i5-11320H (CPU only) | 1080p | framing only | not measured | not measured |
-| ASUS UGen300 (Stage II) | 1080p | full pipeline | target ≥ 30 | target ≤ 100 ms |
+| + ASUS UGen300, async (default) | 1080p, 60 fps clips | framing + lighting (full) | **61.4 – 65.9** | **12 – 13 ms median, ≤ 17 ms p95** (+ ~33 ms pose age) |
+| + ASUS UGen300, sync | 1080p, 60 fps clips | framing + lighting (full) | 33.6 – 34.9 | 26 – 31 ms median |
+| Stage II target | 1080p | full pipeline | ≥ 30 | ≤ 100 ms |
 
-Test conditions and per-clip numbers: [`docs/benchmarks.md`](docs/benchmarks.md). Detection is about 95% of the per-frame time, which is the part planned for the UGen300.
+Both Stage II targets are met, even in the synchronous mode. Notes on these numbers:
+
+- **Lower bound.** The laptop's only USB-C port advertises 1.5 A, so HailoRT runs the UGen300 in reduced-performance mode. Numbers with a 3 A supply are still to come.
+- **Pose age.** In async mode the pose used for a frame is one detect cycle older: 2 source frames, about 33 ms on 60 fps footage. Adding it to the latency still leaves async well under 100 ms.
+- **Not included:** the UGen300 rows exclude video encoding (about 2.5 ms per frame in the CPU runs).
+- **Different pose models.** CPU uses YOLOX-m + RTMPose-m, the NPU uses YOLOv8m-pose. Framing quality (subject completeness, smoothness, zoom) is the same in async and sync mode.
+
+Test conditions, per-clip numbers and the model comparison: [`docs/benchmarks.md`](docs/benchmarks.md). On the CPU, detection is about 95% of the per-frame time; this is the part the UGen300 takes over.
 
 ## Models
 
 | Task | Model | Source | License |
 |---|---|---|---|
-| Person detection | YOLOX-m (HumanArt weights), ONNX | [rtmlib](https://github.com/Tau-J/rtmlib) / OpenMMLab MMPose | code: Apache-2.0 |
-| Pose (17 keypoints) | RTMPose-m (body7), ONNX | [rtmlib](https://github.com/Tau-J/rtmlib) / OpenMMLab MMPose | code: Apache-2.0 |
+| Person detection (CPU) | YOLOX-m (HumanArt weights), ONNX | [rtmlib](https://github.com/Tau-J/rtmlib) / OpenMMLab MMPose | code: Apache-2.0 |
+| Pose, 17 keypoints (CPU) | RTMPose-m (body7), ONNX | [rtmlib](https://github.com/Tau-J/rtmlib) / OpenMMLab MMPose | code: Apache-2.0 |
+| Person detection + pose, 17 keypoints (UGen300) | YOLOv8m-pose, precompiled `hailo10h` HEF | [Hailo Model Zoo](https://github.com/hailo-ai/hailo_model_zoo) v5.5.0; weights by Ultralytics | weights: AGPL-3.0 |
 | Face region | derived from pose keypoints (nose, eyes, ears), no separate model | — | — |
-| Person segmentation | not used in Stage I | — | — |
+| Person segmentation | not used | — | — |
 
-Libraries and code are permissively licensed. The pretrained weights were trained on public datasets: check the weight and dataset terms before commercial deployment. Model weights are not stored in this repository; `scripts/download_models.py` fetches them. For Stage II, the default Hailo path runs the precompiled Hailo Model Zoo `yolov8m_pose.hef` (`src/detection/hailo_backend.py`, fetched with `scripts/download_models.py --hailo`). An optional path compiles the Stage I YOLOX + RTMPose models to HEF (`src/detection/hailo_two_stage.py`, `hailo.model_family: yolox_rtmpose`); see [`docs/hailo_port.md`](docs/hailo_port.md) for the cut points, calibration and compile steps.
+The CPU path keeps YOLOX + RTMPose (Apache-2.0 code). The default UGen300 path runs the precompiled Hailo Model Zoo `yolov8m_pose.hef` (`src/detection/hailo_backend.py`, fetched with `scripts/download_models.py --hailo`); its weights come from Ultralytics and are licensed AGPL-3.0. The optional two-stage Hailo path uses the same YOLOX + RTMPose models as the CPU path, compiled to HEF by us (`src/detection/hailo_two_stage.py`, `hailo.model_family: yolox_rtmpose`); see [`docs/hailo_port.md`](docs/hailo_port.md) for the cut points, calibration and compile steps.
+
+The pretrained weights were trained on public datasets: check the weight and dataset terms before commercial deployment. Model weights are not stored in this repository; `scripts/download_models.py` fetches them.
 
 ## Repository Structure
 
@@ -214,14 +252,15 @@ stagelens/
 │   ├── config.py             # YAML + CLI merge
 │   ├── datatypes.py          # Person / FrameResult dataclasses
 │   ├── capture/              # video file / camera source
-│   ├── detection/            # pose backends (rtmlib cpu/cuda, Hailo UGen300) + IoU tracker
+│   ├── detection/            # pose backends: rtmlib (cpu/cuda), Hailo YOLOv8-pose (UGen300),
+│   │                         #   optional two-stage Hailo YOLOX + RTMPose, ONNX emulator; IoU tracker
 │   ├── framing/              # target crop, virtual camera, sub-pixel crop & upscale
 │   ├── lighting/             # keypoint face masks + highlight restoration
 │   ├── overlay/              # debug layers, split / debug views
 │   ├── output/               # ffmpeg writer (H.264 + original audio)
 │   └── utils/                # stage timer, quality metrics
 ├── scripts/
-│   ├── download_models.py    # pre-fetch ONNX weights into models/
+│   ├── download_models.py    # pre-fetch ONNX weights into models/ (--hailo: UGen300 HEFs)
 │   ├── benchmark.py          # per-stage timings + quality metrics → CSV / JSON / Markdown
 │   ├── prepare_hailo_onnx.py # cut YOLOX for the Hailo DFC + build calibration sets
 │   ├── hailo_compile.py      # ONNX → HEF (Hailo Dataflow Compiler, x86_64 Linux)
@@ -231,14 +270,16 @@ stagelens/
 ├── tests/                    # pytest, no models or GPU needed
 ├── docs/
 │   ├── benchmarks.md         # measured numbers, test setup, what was and was not verified
-│   ├── hailo_port.md         # UGen300 porting guide
+│   ├── ugen300.md            # UGen300 backend: setup, async inference, results
+│   ├── hailo_port.md         # optional YOLOX + RTMPose → HEF porting guide
 │   └── presentation/         # Stage I results slides (PDF / PPTX)
 ├── assets/
 │   ├── before_after.gif      # README visual
 │   └── figures/              # before/after stills, zoom timeline, stage-time chart
 ├── demo/                     # demo video (not tracked by git, see demo/README.md)
 ├── samples/                  # input clips go here (not tracked, see samples/README.md)
-├── models/                   # ONNX weights, downloaded (not tracked)
+├── models/                   # downloaded weights (not tracked): ONNX files,
+│                             #   hailo10h/ (Model Zoo HEFs), hailo/ (optional self-compiled HEFs)
 └── out/                      # run outputs and timing CSVs (not tracked)
 ```
 
@@ -250,11 +291,13 @@ stagelens/
 - ✅ Split-screen demo video, benchmarks and proposal slides
 
 **Stage II (2026/11/6 – 12/4)** — UGen300 integration
-- Compile detection / pose / segmentation models to HEF and run on UGen300
-- Measure FPS, latency and power on the target hardware
-- Multi-performer focus selection (who is the current lead?)
-- Live stream output (RTMP) and automatic highlight clips
-- Packaged "plug in and press start" box for schools and dance studios
+- ✅ Run detection + pose on the UGen300 (precompiled YOLOv8m-pose HEF, async inference)
+- ✅ Measure FPS and latency on the target hardware (61.4–65.9 FPS, 12–13 ms median, at 1.5 A)
+- 🟨 Optional YOLOX + RTMPose HEF path (host-side code and tooling done, HEFs not compiled)
+- ⬜ Measure power, and re-measure at full power (3 A USB-C supply)
+- ⬜ Multi-performer focus selection (who is the current lead?)
+- ⬜ Live stream output (RTMP) and automatic highlight clips
+- ⬜ Packaged "plug in and press start" box for schools and dance studios
 
 ## Responsible Use
 
