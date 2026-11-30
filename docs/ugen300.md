@@ -41,13 +41,13 @@ We use the precompiled Model Zoo HEF instead of compiling YOLOX + RTMPose oursel
 
 On sample frames from clip A the median keypoint distance between the two backends is 4–9 px at 1080p for matched dancers.
 
-**License note:** the YOLOv8 pose weights come from Ultralytics and are AGPL-3.0. They are not stored in this repository; `scripts/download_models.py --hailo` downloads them.
+**License note:** the YOLOv8 pose weights come from Ultralytics and are AGPL-3.0. They are not stored in this repository; `scripts/download_models.py --hailo` downloads them. See [Licensing and commercial use](../README.md#licensing-and-commercial-use) and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
 
 ## Setup
 
 Tested on Ubuntu 26.04 (x86_64), UGen300 over USB-C.
 
-1. Install HailoRT 5.5.0 from the Hailo Developer Zone: `hailort_5.5.0_amd64.deb` and `hailort-usb-driver_5.5.0_amd64.deb`. Driver, firmware and Python wheel versions must all match.
+1. Install HailoRT 5.5.0 from the Hailo Developer Zone: `hailort_5.5.0_amd64.deb` and `hailort-usb-driver_5.5.0_amd64.deb`. Driver, firmware and Python wheel versions must all match. Do not install the ASUS UGen Utility (package 2.4.0-9): it bundles HailoRT 5.3.0 and would downgrade them.
 2. Update the stick's firmware to the installed driver version: `sudo hailo_usb_loader fw-update`. Check with `hailortcli scan` and `hailortcli fw-control identify` (should report `HAILO10H`, firmware 5.5.0).
 3. Python 3.12 environment (the HailoRT wheel is `cp312`):
    ```bash

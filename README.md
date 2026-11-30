@@ -238,20 +238,19 @@ Test conditions, per-clip numbers and the model comparison: [`docs/benchmarks.md
 |---|---|---|---|
 | Person detection (CPU) | YOLOX-m (HumanArt weights), ONNX | [rtmlib](https://github.com/Tau-J/rtmlib) / OpenMMLab MMPose | code: Apache-2.0 |
 | Pose, 17 keypoints (CPU) | RTMPose-m (body7), ONNX | [rtmlib](https://github.com/Tau-J/rtmlib) / OpenMMLab MMPose | code: Apache-2.0 |
-| Person detection + pose, 17 keypoints (UGen300) | YOLOv8m-pose, precompiled `hailo10h` HEF | [Hailo Model Zoo](https://github.com/hailo-ai/hailo_model_zoo) v5.5.0; weights by Ultralytics | weights: AGPL-3.0 |
+| Person detection + pose, 17 keypoints (UGen300) | YOLOv8m-pose (YOLOv8s-pose as faster option), precompiled `hailo10h` HEFs | [Hailo Model Zoo](https://github.com/hailo-ai/hailo_model_zoo) v5.5.0; weights by Ultralytics | weights: AGPL-3.0 |
 | Face region | derived from pose keypoints (nose, eyes, ears), no separate model | — | — |
 | Person segmentation | not used | — | — |
 
-The CPU path keeps YOLOX + RTMPose (Apache-2.0 code). The default UGen300 path runs the precompiled Hailo Model Zoo `yolov8m_pose.hef` (`src/detection/hailo_backend.py`, fetched with `scripts/download_models.py --hailo`); its weights come from Ultralytics and are licensed AGPL-3.0. The optional two-stage Hailo path uses the same YOLOX + RTMPose models as the CPU path, compiled to HEF by us (`src/detection/hailo_two_stage.py`, `hailo.model_family: yolox_rtmpose`); see [`docs/hailo_port.md`](docs/hailo_port.md) for the cut points, calibration and compile steps.
+The CPU path keeps YOLOX + RTMPose (Apache-2.0 code). The default UGen300 path runs the precompiled Hailo Model Zoo `yolov8m_pose.hef` (`src/detection/hailo_backend.py`, fetched with `scripts/download_models.py --hailo` together with the optional `yolov8s_pose.hef`); the weights of both come from Ultralytics and are licensed AGPL-3.0. The optional two-stage Hailo path uses the same YOLOX + RTMPose models as the CPU path, to be compiled to HEF with the Hailo Dataflow Compiler; these HEFs are not compiled yet (`src/detection/hailo_two_stage.py`, `hailo.model_family: yolox_rtmpose`); see [`docs/hailo_port.md`](docs/hailo_port.md) for the cut points, calibration and compile steps.
 
 The pretrained weights were trained on public datasets: check the weight and dataset terms before commercial deployment. Model weights are not stored in this repository; `scripts/download_models.py` fetches them.
 
 ### Licensing and commercial use
 
-AGPL-3.0 applies to the YOLOv8m-pose weights only; the StageLens code in this repository is Apache-2.0. If you redistribute StageLens with the default UGen300 model, or offer it as a network service, the AGPL-3.0 obligations for those weights apply. For commercial deployment there are two routes:
+The StageLens code in this repository is Apache-2.0. The default UGen300 path uses YOLOv8m-pose (and optionally YOLOv8s-pose) weights from Ultralytics, which are licensed AGPL-3.0; Ultralytics also offers them under a separate [Enterprise license](https://www.ultralytics.com/license). AGPL-3.0 permits commercial use, but its conditions (including source-code obligations on distribution and, for modified versions, on use over a network, section 13) may reach beyond the weights depending on how a system is built, distributed or deployed. This is not legal advice; check the license terms for your own deployment.
 
-- obtain an [Ultralytics Enterprise license](https://www.ultralytics.com/license) for the YOLOv8 weights, or
-- switch to the optional YOLOX + RTMPose HEF path (`hailo.model_family: yolox_rtmpose`), whose models are Apache-2.0. These HEFs are not compiled yet; see [`docs/hailo_port.md`](docs/hailo_port.md).
+To avoid the AGPL-3.0 weights, the options are an Ultralytics Enterprise license, or the optional YOLOX + RTMPose path (`hailo.model_family: yolox_rtmpose`), whose rtmlib / MMPose code and released weights are Apache-2.0; their training datasets (HumanArt, body7) have their own terms. These HEFs are not compiled yet and have not been run on the device; see [`docs/hailo_port.md`](docs/hailo_port.md).
 
 All third-party components and their licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
@@ -261,6 +260,7 @@ All third-party components and their licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_
 stagelens/
 ├── README.md
 ├── LICENSE
+├── THIRD_PARTY_NOTICES.md
 ├── requirements.txt / pyproject.toml
 ├── configs/
 │   └── default.yaml          # all tunable parameters (CLI flags override)
@@ -335,4 +335,4 @@ Contact: b13902063@csie.ntu.edu.tw · b13902115@csie.ntu.edu.tw
 
 ## License
 
-This project is licensed under the Apache License 2.0 — see [LICENSE](LICENSE). Third-party models are subject to their own licenses listed in [Models](#models). The default UGen300 path depends on AGPL-3.0 model weights (YOLOv8m-pose); see [Models](#licensing-and-commercial-use) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+This project is licensed under the Apache License 2.0 — see [LICENSE](LICENSE). Third-party models are subject to their own licenses listed in [Models](#models). The default UGen300 path depends on AGPL-3.0 model weights (YOLOv8m-pose, YOLOv8s-pose); see [Licensing and commercial use](#licensing-and-commercial-use) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
