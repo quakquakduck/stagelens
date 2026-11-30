@@ -170,8 +170,8 @@ python src/main.py --input samples/demo.mp4 --no-lighting
 | Auto-framing + smoothing | ✅ Done, checked on 4 clips |
 | Face lighting restoration | 🟨 Implemented; effect not yet demonstrated (needs closer, over-exposed footage) |
 | Split-screen debug view | ✅ Done |
-| Unit tests | ✅ 29 passing (`pytest tests`, no models or GPU needed) |
-| UGen300 (Hailo) backend | ⬜ Stage II |
+| Unit tests | ✅ 55 tests (`pytest tests`; no models or GPU needed, UGen300 device tests skip without the device) |
+| UGen300 (Hailo) backend | ✅ Default: precompiled Model Zoo `yolov8m_pose.hef` runs on the device ([`docs/ugen300.md`](docs/ugen300.md)). 🟨 Optional YOLOX + RTMPose path: host-side pre/post-processing checked against rtmlib and through ONNX emulation; HEF compilation and on-device runs pending ([`docs/hailo_port.md`](docs/hailo_port.md)) |
 | Multi-performer focus selection | ⬜ Stage II |
 | Live stream output (RTMP) | ⬜ Stage II |
 | Automatic highlight clips | ⬜ Stage II |
@@ -197,7 +197,7 @@ Test conditions and per-clip numbers: [`docs/benchmarks.md`](docs/benchmarks.md)
 | Face region | derived from pose keypoints (nose, eyes, ears), no separate model | — | — |
 | Person segmentation | not used in Stage I | — | — |
 
-Libraries and code are permissively licensed. The pretrained weights were trained on public datasets: check the weight and dataset terms before commercial deployment. Model weights are not stored in this repository; `scripts/download_models.py` fetches them. For Stage II, models will be compiled to Hailo HEF format and run through the existing backend interface (`src/detection/hailo_backend.py` is a stub).
+Libraries and code are permissively licensed. The pretrained weights were trained on public datasets: check the weight and dataset terms before commercial deployment. Model weights are not stored in this repository; `scripts/download_models.py` fetches them. For Stage II, the default Hailo path runs the precompiled Hailo Model Zoo `yolov8m_pose.hef` (`src/detection/hailo_backend.py`, fetched with `scripts/download_models.py --hailo`). An optional path compiles the Stage I YOLOX + RTMPose models to HEF (`src/detection/hailo_two_stage.py`, `hailo.model_family: yolox_rtmpose`); see [`docs/hailo_port.md`](docs/hailo_port.md) for the cut points, calibration and compile steps.
 
 ## Repository Structure
 
@@ -214,7 +214,7 @@ stagelens/
 │   ├── config.py             # YAML + CLI merge
 │   ├── datatypes.py          # Person / FrameResult dataclasses
 │   ├── capture/              # video file / camera source
-│   ├── detection/            # pose backends (rtmlib cpu/cuda, Hailo stub) + IoU tracker
+│   ├── detection/            # pose backends (rtmlib cpu/cuda, Hailo UGen300) + IoU tracker
 │   ├── framing/              # target crop, virtual camera, sub-pixel crop & upscale
 │   ├── lighting/             # keypoint face masks + highlight restoration
 │   ├── overlay/              # debug layers, split / debug views
@@ -223,10 +223,15 @@ stagelens/
 ├── scripts/
 │   ├── download_models.py    # pre-fetch ONNX weights into models/
 │   ├── benchmark.py          # per-stage timings + quality metrics → CSV / JSON / Markdown
+│   ├── prepare_hailo_onnx.py # cut YOLOX for the Hailo DFC + build calibration sets
+│   ├── hailo_compile.py      # ONNX → HEF (Hailo Dataflow Compiler, x86_64 Linux)
+│   ├── inspect_hef.py        # HEF inputs/outputs + on-device smoke test
+│   ├── check_hailo_parity.py # Hailo path vs CPU path: box recall, keypoint error
 │   └── mux_audio.sh          # re-attach the original audio track (fallback)
 ├── tests/                    # pytest, no models or GPU needed
 ├── docs/
 │   ├── benchmarks.md         # measured numbers, test setup, what was and was not verified
+│   ├── hailo_port.md         # UGen300 porting guide
 │   └── presentation/         # Stage I results slides (PDF / PPTX)
 ├── assets/
 │   ├── before_after.gif      # README visual

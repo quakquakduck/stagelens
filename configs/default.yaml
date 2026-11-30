@@ -17,11 +17,25 @@ detection:
   models_dir: models    # scripts/download_models.py 的下載位置（相對於 repo 根目錄）
 
 hailo:                  # 只在 backend: hailo 時使用（UGen300 / Hailo-10H）
+  model_family: yolov8_pose   # yolov8_pose（預設，Model Zoo 預編譯 HEF）| yolox_rtmpose（自行編譯，見 docs/hailo_port.md）
+  # --- yolov8_pose ---
   hef: models/hailo10h/yolov8m_pose.hef   # scripts/download_models.py --hailo；yolov8s_pose.hef 較快
   score_thr: 0.4
   nms_iou: 0.6
   max_det: 20
   async_infer: true     # NPU 推論和中間幀重疊（結果晚一個偵測週期）；false = 同步
+  # --- yolox_rtmpose（編譯步驟見 docs/hailo_port.md）---
+  det_hef: models/hailo/yolox_m_humanart.hef
+  pose_hef: models/hailo/rtmpose_m_body7.hef
+  det_format: auto      # auto | yolox（DFC 截在 9 個 head conv）| hailo_nms（HEF 內含 NMS）
+  det_logits: true      # yolox 輸出尚未過 sigmoid
+  det_score_thr: 0.3
+  det_nms_iou: 0.5
+  det_rgb: false        # Stage I 的 YOLOX 吃 BGR；Hailo Model Zoo 模型多半吃 RGB
+  det_pad_center: false # Stage I 的 YOLOX 貼左上補邊；Model Zoo 模型多半置中補邊
+  person_class_id: 0
+  max_persons: 20
+  pose_normalize_on_host: false  # HEF 沒有內建 normalization layer 時設為 true
 
 tracker:
   iou_thr: 0.3

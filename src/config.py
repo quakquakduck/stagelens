@@ -16,6 +16,7 @@ BACKENDS = ("cpu", "cuda", "hailo")
 POSE_MODELS = ("rtmpose", "rtmo")
 POSE_MODES = ("lightweight", "balanced", "performance")
 INTERPS = ("linear", "cubic")
+HAILO_MODEL_FAMILIES = ("yolov8_pose", "yolox_rtmpose")
 
 
 @dataclass
@@ -27,11 +28,30 @@ class DetectionConfig:
 
 @dataclass
 class HailoConfig:
+    # 選哪一條 Hailo 路徑：
+    #   yolov8_pose（預設）：Hailo Model Zoo 預編譯的單階段 yolov8-pose HEF，hailo_backend.HailoBackend
+    #   yolox_rtmpose：自行編譯的 YOLOX + RTMPose 兩個 HEF（docs/hailo_port.md），hailo_two_stage.HailoTwoStageBackend
+    model_family: str = "yolov8_pose"
+
+    # --- yolov8_pose ---
     hef: str = "models/hailo10h/yolov8m_pose.hef"   # 相對於 repo 根目錄；yolov8s_pose.hef 較快、精度較低
     score_thr: float = 0.4
     nms_iou: float = 0.6
     max_det: int = 20
     async_infer: bool = True   # NPU 推論和中間幀重疊；姿態結果晚一個偵測週期
+
+    # --- yolox_rtmpose ---
+    det_hef: str = "models/hailo/yolox_m_humanart.hef"
+    pose_hef: str = "models/hailo/rtmpose_m_body7.hef"
+    det_format: str = "auto"            # auto | yolox（DFC 截在 head convs）| hailo_nms（HEF 內含 NMS）
+    det_logits: bool = True             # yolox 輸出尚未過 sigmoid
+    det_score_thr: float = 0.3          # 與 rtmlib 對內含 NMS 的 YOLOX 所用門檻相同
+    det_nms_iou: float = 0.5
+    det_rgb: bool = False               # Stage I 的 YOLOX 吃 BGR；Model Zoo 模型多半吃 RGB
+    det_pad_center: bool = False        # Stage I 的 YOLOX 貼左上；Model Zoo 模型多半置中
+    person_class_id: int = 0
+    max_persons: int = 20
+    pose_normalize_on_host: bool = False  # HEF 沒有內建 normalization 時設為 true
 
 
 @dataclass
@@ -259,6 +279,8 @@ def _finalize(cfg: Config) -> None:
     check("backend", cfg.backend, BACKENDS)
     check("detection.model", cfg.detection.model, POSE_MODELS)
     check("detection.mode", cfg.detection.mode, POSE_MODES)
+    check("hailo.model_family", cfg.hailo.model_family, HAILO_MODEL_FAMILIES)
+    check("hailo.det_format", cfg.hailo.det_format, ("auto", "yolox", "hailo_nms"))
     check("framing.interp", cfg.framing.interp, INTERPS)
 
     if cfg.input is not None:

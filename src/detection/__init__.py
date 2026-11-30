@@ -10,12 +10,17 @@ def make_backend(cfg) -> PoseBackend:
         backend = RtmlibBackend(device=cfg.backend, mode=cfg.detection.mode,
                                 model=cfg.detection.model, models_dir=cfg.models_dir)
     elif cfg.backend == "hailo":
-        from .hailo_backend import HailoBackend
+        if cfg.hailo.model_family == "yolox_rtmpose":
+            from .hailo_two_stage import HailoTwoStageBackend
 
-        backend = HailoBackend(cfg.hef_path, score_thr=cfg.hailo.score_thr,
-                               nms_iou=cfg.hailo.nms_iou, max_det=cfg.hailo.max_det,
-                               async_infer=cfg.hailo.async_infer)
-        return backend                     # HEF 輸入固定 640×640，letterbox 已經縮圖，不再包 ScaledBackend
+            backend = HailoTwoStageBackend(cfg.hailo)
+        else:
+            from .hailo_backend import HailoBackend
+
+            backend = HailoBackend(cfg.hef_path, score_thr=cfg.hailo.score_thr,
+                                   nms_iou=cfg.hailo.nms_iou, max_det=cfg.hailo.max_det,
+                                   async_infer=cfg.hailo.async_infer)
+            return backend                 # HEF 輸入固定 640×640，letterbox 已經縮圖，不再包 ScaledBackend
     else:
         raise ValueError(f"unknown backend: {cfg.backend}")
     if cfg.infer_long_side and cfg.infer_long_side > 0:
