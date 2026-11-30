@@ -173,7 +173,7 @@ python src/main.py --input samples/demo.mp4 --no-lighting
 
 Tested on Ubuntu (x86_64) with the UGen300 over USB-C. Full setup steps: [`docs/ugen300.md`](docs/ugen300.md).
 
-1. Install **HailoRT 5.5.0** (runtime, USB driver and the `cp312` Python wheel) and update the stick's firmware to match (`sudo hailo_usb_loader fw-update`). Driver and firmware versions must match. Note that the ASUS UGen Utility ships HailoRT 5.3.0, so installing it would downgrade them.
+1. Install **HailoRT 5.5.0** (runtime, USB driver and the `cp312` Python wheel) and update the stick's firmware to match (`sudo hailo_usb_loader fw-update`). Driver and firmware versions must match. Note that the ASUS UGen Utility (package 2.4.0-9) bundles HailoRT 5.3.0, so installing it would downgrade them.
 2. Download the precompiled Hailo-10H models:
    ```bash
    python scripts/download_models.py --hailo    # models/hailo10h/yolov8m_pose.hef and yolov8s_pose.hef
@@ -245,6 +245,15 @@ Test conditions, per-clip numbers and the model comparison: [`docs/benchmarks.md
 The CPU path keeps YOLOX + RTMPose (Apache-2.0 code). The default UGen300 path runs the precompiled Hailo Model Zoo `yolov8m_pose.hef` (`src/detection/hailo_backend.py`, fetched with `scripts/download_models.py --hailo`); its weights come from Ultralytics and are licensed AGPL-3.0. The optional two-stage Hailo path uses the same YOLOX + RTMPose models as the CPU path, compiled to HEF by us (`src/detection/hailo_two_stage.py`, `hailo.model_family: yolox_rtmpose`); see [`docs/hailo_port.md`](docs/hailo_port.md) for the cut points, calibration and compile steps.
 
 The pretrained weights were trained on public datasets: check the weight and dataset terms before commercial deployment. Model weights are not stored in this repository; `scripts/download_models.py` fetches them.
+
+### Licensing and commercial use
+
+AGPL-3.0 applies to the YOLOv8m-pose weights only; the StageLens code in this repository is Apache-2.0. If you redistribute StageLens with the default UGen300 model, or offer it as a network service, the AGPL-3.0 obligations for those weights apply. For commercial deployment there are two routes:
+
+- obtain an [Ultralytics Enterprise license](https://www.ultralytics.com/license) for the YOLOv8 weights, or
+- switch to the optional YOLOX + RTMPose HEF path (`hailo.model_family: yolox_rtmpose`), whose models are Apache-2.0. These HEFs are not compiled yet; see [`docs/hailo_port.md`](docs/hailo_port.md).
+
+All third-party components and their licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Repository Structure
 
@@ -326,4 +335,4 @@ Contact: b13902063@csie.ntu.edu.tw · b13902115@csie.ntu.edu.tw
 
 ## License
 
-This project is licensed under the Apache License 2.0 — see [LICENSE](LICENSE). Third-party models are subject to their own licenses listed in [Models](#models).
+This project is licensed under the Apache License 2.0 — see [LICENSE](LICENSE). Third-party models are subject to their own licenses listed in [Models](#models). The default UGen300 path depends on AGPL-3.0 model weights (YOLOv8m-pose); see [Models](#licensing-and-commercial-use) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
