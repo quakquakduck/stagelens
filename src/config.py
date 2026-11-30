@@ -26,6 +26,15 @@ class DetectionConfig:
 
 
 @dataclass
+class HailoConfig:
+    hef: str = "models/hailo10h/yolov8m_pose.hef"   # 相對於 repo 根目錄；yolov8s_pose.hef 較快、精度較低
+    score_thr: float = 0.4
+    nms_iou: float = 0.6
+    max_det: int = 20
+    async_infer: bool = True   # NPU 推論和中間幀重疊；姿態結果晚一個偵測週期
+
+
+@dataclass
 class TrackerConfig:
     iou_thr: float = 0.3
     max_age: int = 15
@@ -95,6 +104,7 @@ class Config:
     max_frames: int | None = None
     timings_csv: str | None = "out/timings.csv"
     detection: DetectionConfig = field(default_factory=DetectionConfig)
+    hailo: HailoConfig = field(default_factory=HailoConfig)
     tracker: TrackerConfig = field(default_factory=TrackerConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
     framing: FramingConfig = field(default_factory=FramingConfig)
@@ -108,6 +118,11 @@ class Config:
     @property
     def models_dir(self) -> Path:
         p = Path(self.detection.models_dir)
+        return p if p.is_absolute() else REPO_ROOT / p
+
+    @property
+    def hef_path(self) -> Path:
+        p = Path(self.hailo.hef)
         return p if p.is_absolute() else REPO_ROOT / p
 
     def to_dict(self) -> dict[str, Any]:

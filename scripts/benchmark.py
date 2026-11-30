@@ -176,8 +176,10 @@ def to_markdown(results: dict, cfg) -> str:
         + (f", GPU: {', '.join(sysinfo['gpu'])}" if sysinfo.get("gpu") else ""),
         f"- Software: Python {sysinfo['python']}, OpenCV {sysinfo['opencv']}, onnxruntime {sysinfo['onnxruntime']}",
         f"- Input: `{cfg.input}`, output {cfg.output_size[0]}x{cfg.output_size[1]}, view `{cfg.view}`",
-        f"- Model: {cfg.detection.model} / {cfg.detection.mode}, backend `{cfg.backend}`, "
-        f"detect_every={cfg.detect_every}, infer_long_side={cfg.infer_long_side}",
+        (f"- Model: {cfg.hef_path.name} (Hailo-10H HEF, 640x640 letterbox), backend `hailo`, "
+         f"detect_every={cfg.detect_every}" if cfg.backend == "hailo" else
+         f"- Model: {cfg.detection.model} / {cfg.detection.mode}, backend `{cfg.backend}`, "
+         f"detect_every={cfg.detect_every}, infer_long_side={cfg.infer_long_side}"),
         "",
         "| Platform | Input | Pipeline | FPS | End-to-end latency (median / P95) |",
         "|---|---|---|---|---|",

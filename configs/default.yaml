@@ -16,6 +16,13 @@ detection:
   mode: balanced        # lightweight | balanced | performance
   models_dir: models    # scripts/download_models.py 的下載位置（相對於 repo 根目錄）
 
+hailo:                  # 只在 backend: hailo 時使用（UGen300 / Hailo-10H）
+  hef: models/hailo10h/yolov8m_pose.hef   # scripts/download_models.py --hailo；yolov8s_pose.hef 較快
+  score_thr: 0.4
+  nms_iou: 0.6
+  max_det: 20
+  async_infer: true     # NPU 推論和中間幀重疊（結果晚一個偵測週期）；false = 同步
+
 tracker:
   iou_thr: 0.3
   max_age: 15           # 連續幾次偵測沒配對到就刪除 track
