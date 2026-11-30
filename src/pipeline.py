@@ -28,13 +28,14 @@ class Pipeline:
 
     def process(self, idx: int, frame: np.ndarray, timestamp: float = 0.0) -> tuple[np.ndarray, FrameResult]:
         t = self.timer
-        if idx % self.cfg.detect_every == 0:      # 隔幀推論：中間幀沿用上次結果
+        fresh = idx % self.cfg.detect_every == 0
+        if fresh:                                 # 隔幀推論：中間幀沿用上次結果
             with t("detect"):
                 self.persons = self.tracker.update(self.backend.infer(frame))
         persons = self.persons
 
         with t("framing"):
-            target = self.planner.update(persons)
+            target = self.planner.update(persons, fresh)
             crop = self.camera.update(target)
 
         faces = []
@@ -53,7 +54,7 @@ class Pipeline:
             view = compose_view(self.cfg.view, frame, out, self.cfg.output_size,
                                 persons, crop, target_rect, hud, self.debug)
 
-        return view, FrameResult(idx, timestamp, persons, crop, target, faces)
+        return view, FrameResult(idx, timestamp, persons, crop, target, faces, lead_ids=self.planner.lead_ids)
 
     def hud_lines(self, n_persons: int) -> list[str]:
         last = self.timer.last
@@ -63,7 +64,8 @@ class Pipeline:
             backend_label(getattr(self.backend, "name", "")),
             f"FPS {self.timer.fps():.1f}   latency {last.get('latency', 0.0):.0f} ms",
             f"{stages} ms" if stages else "",
-            f"zoom {self.camera.zoom:.2f}x   persons {n_persons}",
+            f"zoom {self.camera.zoom:.2f}x   persons {n_persons}"
+            + ("   lead " + " ".join(f"#{i}" for i in self.planner.lead_ids) if self.planner.lead_ids else ""),
         ]
 
     def close(self) -> None:

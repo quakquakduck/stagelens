@@ -65,6 +65,17 @@ framing:
   pad_bottom: 0.08
   pad_side: 0.15
   interp: cubic         # linear | cubic（放大時的插值）
+  # 主角選擇（Stage II 實驗，預設關閉）：一兩人在跳、其他人靜止時把畫面收到動得明顯較多的人
+  lead_enabled: false
+  lead_window_s: 1.0    # 動作能量（身高 / 秒）的平均時間窗
+  lead_lag_s: 0.25      # 位移跟幾秒前的偵測比（相鄰兩次相比會被關鍵點抖動淹沒）
+  lead_min_energy: 0.15 # 主角能量下限；也加在分母避免靜止時比值爆掉
+  lead_ratio_on: 1.6    # 能量 / (其他人能量中位數 + lead_min_energy) ≥ 此值才成為主角
+  lead_ratio_off: 1.2   # 低於此值持續 lead_off_s 秒 → 退出主角
+  lead_on_s: 1.0
+  lead_off_s: 1.5
+  lead_min_hold_s: 2.0  # 成為主角後至少維持幾秒才可退出
+  lead_max_group: 2     # 最多幾個主角（雙人舞）；超過就框全體
 
 lighting:
   enabled: true

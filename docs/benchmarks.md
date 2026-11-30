@@ -95,6 +95,34 @@ Raw NPU throughput (`hailortcli run2`, 1.5 A): `yolov8m_pose` 58.9 FPS / 16.5 ms
 
 The two backends use different pose models (YOLOX-m + RTMPose-m on CPU, YOLOv8m-pose on the NPU). On sampled clip A frames the median keypoint distance between them is 4–9 px at 1080p for matched dancers.
 
+## Stage II experiment: lead-performer selection (off by default)
+
+`framing.lead_enabled: false` is the default; with it off the code path and every number above are unchanged (re-measured below). When it is on, `src/framing/lead.py` picks one or two performers who move clearly more than everyone else and frames only them:
+
+- **Motion energy** per track: mean keypoint displacement against the detection ~0.25 s earlier (`lead_lag_s`), divided by box height and elapsed time (body heights per second), averaged over 1 s. Adjacent detections were not usable: on these clips keypoint jitter alone gives 0.5–0.9 body heights/s for performers who are standing still, as much as real motion.
+- **Score** per person: energy / (median energy of everyone else + `lead_min_energy`). A solo dancer or a duo among still side performers scores high; a group dancing together scores about 1.
+- **Hysteresis per person:** score ≥ `lead_ratio_on` for `lead_on_s` → lead; score < `lead_ratio_off` for `lead_off_s` (and at least `lead_min_hold_s` as lead) → back. A lead who is not detected drops out at once. With 1–`lead_max_group` leads the crop frames only them; otherwise it frames everyone.
+
+Parameters: `lead_lag_s 0.25`, `lead_window_s 1.0`, `lead_min_energy 0.15`, `lead_ratio_on 1.6`, `lead_ratio_off 1.2`, `lead_on_s 1.0`, `lead_off_s 1.5`, `lead_min_hold_s 2.0`, `lead_max_group 2`.
+**Calibration:** detections from all three clips were replayed offline. The highest per-person score held for 1 s was 1.20 on clip A, 1.31 on clip C and 2.85 on clip B, so `lead_ratio_on` was set to 1.6, above A and C with some margin. These thresholds were chosen with clip B in view; clips A and C are the check that they do not fire on group choreography. They have not been tested on other footage.
+
+Same setup as the Stage II tables (UGen300, async, `--pipelines full --max-frames 1800`), off and on run back to back:
+
+| Clip | Lead | Subject completeness (all performers) | Lead completeness | Head-cut | Smoothness | Mean zoom | Median zoom | Lead active |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| B | off | 97.0% | — | 0.1% | 0.11 | 1.55x | 1.44x | 0% |
+| B | on | 83.9% | 98.5% | 0.8% | 0.16 | 1.70x | 1.91x | 15.2% |
+| A | off | 99.7% | — | 0.0% | 0.06 | 2.11x | 2.15x | 0% |
+| A | on | 99.7% | — | 0.0% | 0.06 | 2.11x | 2.15x | 0% |
+| C | off | 99.4% | — | 0.0% | 0.07 | 2.03x | 2.14x | 0% |
+| C | on | 99.4% | — | 0.0% | 0.07 | 2.03x | 2.14x | 0% |
+
+- **Clip B:** the lead is active from about 18 s to 23 s, when a duo dances in the centre while four performers crouch at the sides. Over the seconds where it is active at least half the time (19–22 s), mean zoom goes from **1.13x to 2.08x**. The duo stays complete (98.5%). Subject completeness over all performers drops to 83.9% because the crouching side performers are left out on purpose. Head-cut rises from 0.1% to 0.8% of frames, and smoothness from 0.11 to 0.16 (the extra zoom in and out).
+- **Clips A and C** (group choreography): the lead never activates, and the output is identical to the flag-off run.
+- **Not solved:** from 13 s to 17 s on clip B a soloist stands almost still in the spotlight while the side performers move more. Motion alone cannot find this lead, so the crop stays wide (1.13x). Light or position cues would be needed for this case.
+- Head-cut metric (`QualityMetrics`): among frames with valid performers, a frame counts if any performer with at least half of their visible keypoints inside the crop has a head keypoint (nose, eyes, ears) outside the crop horizontally, or a head top (highest head keypoint − 8% of box height) above the crop. Performers entirely outside the crop are ignored. Lead completeness: frames with a lead whose visible keypoints are all inside the crop. Per-second zoom and lead share are in the summary JSON (`per_second`).
+- Sampled replay frames of clip B at 19.5 / 20.5 / 21.5 / 22.5 s were checked by eye: the two centre dancers were chosen, and no side performer was chosen.
+
 ## Reproduce
 
 ```bash
@@ -107,6 +135,8 @@ python scripts/benchmark.py --input samples/clip_A_1m54.mp4 --max-frames 600
 
 # Stage II on the UGen300
 python scripts/benchmark.py --backend hailo --input samples/clip_A_1m54.mp4 --pipelines full --max-frames 1800
+# lead-performer selection on (off by default)
+python scripts/benchmark.py --backend hailo --input samples/clip_B_4m06.mp4 --pipelines full --max-frames 1800 --set framing.lead_enabled=true
 # synchronous NPU calls instead of async
 python scripts/benchmark.py --backend hailo --set hailo.async_infer=false --input samples/clip_A_1m54.mp4 --pipelines full --max-frames 1800
 ```
@@ -117,4 +147,4 @@ The Stage I per-clip table was produced from `src/main.py` runs, not from `scrip
 
 - **Framing quality** was checked visually on sampled frames: 20 evenly spaced frames each for clips A and C, plus several full-resolution spot checks. No cut-off heads were found in those samples. This is not a frame-by-frame audit.
 - **Lighting restoration** was not quantified on stage-wide footage. In clip comparisons about 1% of pixels changed noticeably, because the performers' faces are small and not over-exposed in these clips. The effect needs over-exposed, closer footage to be shown.
-- **Known limit:** when a lead performer stands among side performers (clip B, second half), the crop stays wide. Lead-performer selection is planned for Stage II.
+- **Known limit:** when a lead performer stands among side performers (clip B, second half), the default crop stays wide. Optional lead selection (`framing.lead_enabled`, off by default) zooms in on the duo at 18–23 s (1.13x → 2.08x). It does not catch the near-still soloist at 13–17 s; see [the experiment above](#stage-ii-experiment-lead-performer-selection-off-by-default).

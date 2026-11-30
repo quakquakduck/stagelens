@@ -6,12 +6,18 @@
 | 平順度       | 裁切中心二階差分（加速度）的平均絕對值，越低越穩         |
 | 平均放大倍率 | W / 裁切寬度，證明「動作不再看起來很小」                 |
 | 臉部過曝比例 | 臉部 ROI 中 L > highlight_thr 的像素比例，修正前 vs 後   |
+| 切頭比例     | 有人在畫面內（≥50% 可見關鍵點在框內）的幀中，有人頭部     |
+|              | 關鍵點（0–4）超出左右邊，或頭頂（最高頭部點 − 8% 框高）  |
+|              | 高於裁切框上緣的比例                                     |
+| 主角完整率   | 有選定主角的幀中，主角可見關鍵點全部在框內的比例         |
 """
 from __future__ import annotations
 
 import numpy as np
 
-from ..datatypes import FrameResult
+from collections import defaultdict
+
+from ..datatypes import FrameResult, Person
 from ..framing.target import valid_persons
 
 
@@ -24,6 +30,12 @@ class QualityMetrics:
         self.complete_frames = 0
         self.face_before: list[float] = []
         self.face_after: list[float] = []
+        self.cut_frames = 0
+        self.lead_frames = 0          # 有選定主角的幀
+        self.lead_seen_frames = 0     # 其中主角在有效人物裡
+        self.lead_complete_frames = 0
+        self.frames = 0
+        self._per_s: dict[int, list] = defaultdict(lambda: [0.0, 0, 0])   # 秒 → [zoom 總和, 幀數, 主角幀數]
 
     def update(self, res: FrameResult) -> None:
         if res.crop is None:
@@ -38,11 +50,30 @@ class QualityMetrics:
             pts = np.concatenate([p.keypoints[p.visible()] for p in valid])
             inside = ((pts[:, 0] >= x0) & (pts[:, 0] <= x1) & (pts[:, 1] >= y0) & (pts[:, 1] <= y1)).all()
             self.complete_frames += int(inside)
+            self.cut_frames += int(any(head_cut(p, res.crop) for p in valid))
+
+        self.frames += 1
+        sec = self._per_s[int(res.timestamp)]
+        sec[0] += self.zooms[-1]
+        sec[1] += 1
+        if res.lead_ids:
+            self.lead_frames += 1
+            sec[2] += 1
+            lead = [p for p in valid if p.track_id in res.lead_ids]
+            if lead:
+                self.lead_seen_frames += 1
+                pts = np.concatenate([p.keypoints[p.visible()] for p in lead])
+                self.lead_complete_frames += int(((pts[:, 0] >= x0) & (pts[:, 0] <= x1)
+                                                  & (pts[:, 1] >= y0) & (pts[:, 1] <= y1)).all())
 
         for f in res.faces:
             if f.over_after is not None:
                 self.face_before.append(f.over_before)
                 self.face_after.append(f.over_after)
+
+    def per_second(self) -> list[dict]:
+        """每秒的平均放大倍率與主角幀比例（只寫進 JSON）。"""
+        return [{"s": k, "zoom": v[0] / v[1], "lead": v[2] / v[1]} for k, v in sorted(self._per_s.items())]
 
     def summary(self) -> dict[str, float | None]:
         c = np.array(self.centers, dtype=np.float64).reshape(-1, 2)
@@ -53,7 +84,36 @@ class QualityMetrics:
             "smoothness_px": float(jerk.mean()) if len(jerk) else None,
             "smoothness_pct_w": float(jerk.mean() / self.W * 100) if len(jerk) else None,
             "mean_zoom": float(np.mean(self.zooms)) if self.zooms else None,
+            "zoom_p10": float(np.percentile(self.zooms, 10)) if self.zooms else None,
+            "zoom_p50": float(np.percentile(self.zooms, 50)) if self.zooms else None,
+            "zoom_p90": float(np.percentile(self.zooms, 90)) if self.zooms else None,
+            "head_cut_ratio": self.cut_frames / self.subject_frames if self.subject_frames else None,
+            "lead_active_ratio": self.lead_frames / self.frames if self.frames else None,
+            "lead_complete_ratio": (self.lead_complete_frames / self.lead_seen_frames
+                                    if self.lead_seen_frames else None),
             "face_samples": len(self.face_before),
             "face_overexposed_before": float(np.mean(self.face_before)) if self.face_before else None,
             "face_overexposed_after": float(np.mean(self.face_after)) if self.face_after else None,
         }
+
+
+HEAD = slice(0, 5)        # COCO 0–4：鼻、眼、耳
+HEAD_TOP_PAD = 0.08       # 頭部最高關鍵點（眼 / 耳）往上到頭頂的距離，以框高計
+
+
+def head_cut(p: Person, crop) -> bool:
+    """這個人在畫面內（≥50% 可見關鍵點在框內）且頭被切到。完全在框外的人不算。"""
+    x0, y0, x1, y1 = crop
+    vis = p.visible()
+    pts = p.keypoints[vis]
+    if not len(pts):
+        return False
+    inside = (pts[:, 0] >= x0) & (pts[:, 0] <= x1) & (pts[:, 1] >= y0) & (pts[:, 1] <= y1)
+    if inside.mean() < 0.5:
+        return False
+    head = p.keypoints[HEAD][vis[HEAD]]
+    if not len(head):
+        return False
+    if ((head[:, 0] < x0) | (head[:, 0] > x1)).any():
+        return True
+    return bool(head[:, 1].min() - HEAD_TOP_PAD * (p.bbox[3] - p.bbox[1]) < y0)

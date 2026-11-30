@@ -124,6 +124,7 @@ def run_one(cfg, backend, warmup: int, csv_path: Path, video_path: str | None) -
         "fps": measured / elapsed if elapsed else None,
         "stages_ms": pipe.timer.summary(skip=min(warmup, n)),
         "quality": metrics.summary(),
+        "per_second": metrics.per_second(),
         "timings_csv": str(csv_path),
         "video": video_path,
     }
@@ -205,14 +206,15 @@ def to_markdown(results: dict, cfg) -> str:
     def num(v, unit=""):
         return f"{v:.2f}{unit}" if v is not None else "n/a"
 
-    lines += ["", "| Pipeline | Subject completeness | Smoothness (px/frame², lower is better) | Mean zoom "
-              "| Face over-exposed before → after |", "|---|---|---|---|---|"]
+    lines += ["", "| Pipeline | Subject completeness | Head-cut | Smoothness (px/frame², lower is better) "
+              "| Mean zoom | Lead-active | Face over-exposed before → after |", "|---|---|---|---|---|---|---|"]
     for run in results["runs"].values():
         q = run["quality"]
         face = (f"{pct(q['face_overexposed_before'])} → {pct(q['face_overexposed_after'])}"
                 if q["face_overexposed_after"] is not None and run["pipeline"] == PIPELINES["full"] else "—")
-        lines.append(f"| {run['pipeline']} | {pct(q['subject_complete_ratio'])} | {num(q['smoothness_px'])} "
-                     f"| {num(q['mean_zoom'], 'x')} | {face} |")
+        lines.append(f"| {run['pipeline']} | {pct(q['subject_complete_ratio'])} | {pct(q.get('head_cut_ratio'))} "
+                     f"| {num(q['smoothness_px'])} | {num(q['mean_zoom'], 'x')} "
+                     f"| {pct(q.get('lead_active_ratio'))} | {face} |")
     return "\n".join(lines) + "\n"
 
 

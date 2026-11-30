@@ -6,6 +6,7 @@ from collections import deque
 import numpy as np
 
 from ..datatypes import MIN_KEYPOINTS, Person
+from .lead import LeadSelector
 
 
 def valid_persons(persons: list[Person], H: int, cfg) -> list[Person]:
@@ -62,8 +63,16 @@ class TargetPlanner:
         self.window = max(1, round(cfg.burst_window_s * fps))
         self._history: deque[tuple[int, np.ndarray]] = deque()
         self._frame = 0
+        # 主角選擇（預設關閉）：關閉時 update() 與原本的程式路徑完全相同
+        self.fps = fps
+        self.lead = LeadSelector(cfg) if getattr(cfg, "lead_enabled", False) else None
+        self.lead_ids: tuple[int, ...] = ()
+        self._last_fresh: int | None = None
 
-    def update(self, persons: list[Person]) -> np.ndarray | None:
+    def update(self, persons: list[Person], fresh: bool = True) -> np.ndarray | None:
+        """fresh：persons 是否為這一幀的新偵測（隔幀推論時中間幀沿用舊結果，不更新動作能量）。"""
+        if self.lead is not None:
+            persons = self._select_lead(persons, fresh)
         box = subject_box(persons, self.W, self.H, self.cfg)
         if box is not None:
             self._history.append((self._frame, box))
@@ -76,5 +85,18 @@ class TargetPlanner:
         union = np.array([boxes[:, 0].min(), boxes[:, 1].min(), boxes[:, 2].max(), boxes[:, 3].max()])
         return box_to_target(union, self.W, self.H, self.cfg)
 
+    def _select_lead(self, persons: list[Person], fresh: bool) -> list[Person]:
+        valid = valid_persons(persons, self.H, self.cfg)
+        if fresh:
+            dt = (self._frame - self._last_fresh) / self.fps if self._last_fresh is not None else 0.0
+            self._last_fresh = self._frame
+            self.lead_ids = self.lead.update(valid, dt)
+        lead = [p for p in valid if p.track_id in self.lead_ids]
+        return lead if lead else persons
+
     def reset(self) -> None:
         self._history.clear()
+        if self.lead is not None:
+            self.lead.reset()
+            self.lead_ids = ()
+            self._last_fresh = None

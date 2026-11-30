@@ -200,7 +200,7 @@ Hailo options live under `hailo:` in [`configs/default.yaml`](configs/default.ya
 | Auto-framing + smoothing | ✅ Done, checked on 4 clips |
 | Face lighting restoration | 🟨 Implemented; effect not yet demonstrated (needs closer, over-exposed footage) |
 | Split-screen debug view | ✅ Done |
-| Unit tests | ✅ 56 passing (`pytest tests`; no models or GPU needed). The 2 on-device tests skip without a UGen300; a few others skip depending on installed packages (`onnx`, `hailo_platform`) |
+| Unit tests | ✅ 70 passing (`pytest tests`; no models or GPU needed). The 2 on-device tests skip without a UGen300; a few others skip depending on installed packages (`onnx`, `hailo_platform`) |
 | UGen300 (Hailo) backend | ✅ Done: precompiled YOLOv8m-pose HEF, async inference, measured on 4 clips ([`docs/ugen300.md`](docs/ugen300.md)) |
 | Optional YOLOX + RTMPose Hailo path | 🟨 Host-side code and tooling done (pre/post-processing checked against rtmlib and through ONNX emulation); HEFs not compiled, not run on the device ([`docs/hailo_port.md`](docs/hailo_port.md)) |
 | Power measurement / full-power (3 A) numbers | ⬜ Not done (all UGen300 numbers are at 1.5 A, reduced-performance mode) |
@@ -313,7 +313,7 @@ stagelens/
 - ✅ Measure FPS and latency on the target hardware (61.4–65.9 FPS, 12–13 ms median, at 1.5 A)
 - 🟨 Optional YOLOX + RTMPose HEF path (host-side code and tooling done, HEFs not compiled)
 - ⬜ Measure power, and re-measure at full power (3 A USB-C supply)
-- ⬜ Multi-performer focus selection (who is the current lead?)
+- 🟨 Multi-performer focus selection: experimental motion-based lead selection, off by default (`--set framing.lead_enabled=true`, [results](docs/benchmarks.md#stage-ii-experiment-lead-performer-selection-off-by-default))
 - ⬜ Live stream output (RTMP) and automatic highlight clips
 - ⬜ Packaged "plug in and press start" box for schools and dance studios
 

@@ -87,6 +87,17 @@ class FramingConfig:
     pad_bottom: float = 0.08
     pad_side: float = 0.15
     interp: str = "cubic"
+    # 主角選擇（Stage II 實驗，預設關閉；見 src/framing/lead.py）
+    lead_enabled: bool = False
+    lead_window_s: float = 1.0
+    lead_lag_s: float = 0.25
+    lead_min_energy: float = 0.15
+    lead_ratio_on: float = 1.6
+    lead_ratio_off: float = 1.2
+    lead_on_s: float = 1.0
+    lead_off_s: float = 1.5
+    lead_min_hold_s: float = 2.0
+    lead_max_group: int = 2
 
 
 @dataclass
@@ -299,3 +310,7 @@ def _finalize(cfg: Config) -> None:
     cfg.detect_every = int(cfg.detect_every)
     if cfg.framing.zoom_max < 1:
         raise ValueError("framing.zoom_max must be >= 1")
+    f = cfg.framing
+    if not f.lead_ratio_on > f.lead_ratio_off >= 1:
+        raise ValueError("framing.lead_ratio_on > framing.lead_ratio_off >= 1 required, "
+                         f"got {f.lead_ratio_on} / {f.lead_ratio_off}")

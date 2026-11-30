@@ -54,3 +54,4 @@ class FrameResult:
     target: np.ndarray | None = None  # (3,) cx, cy, crop_w；沒人時為 None
     faces: list[FaceStat] = field(default_factory=list)
     timings: dict[str, float] = field(default_factory=dict)  # ms
+    lead_ids: tuple[int, ...] = ()  # 主角 track_id（framing.lead_enabled 時；空 = 框全體）
