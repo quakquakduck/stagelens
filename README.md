@@ -198,7 +198,7 @@ Hailo options live under `hailo:` in [`configs/default.yaml`](configs/default.ya
 | Pose estimation (PC, CPU) | ✅ Done (YOLOX + RTMPose via rtmlib / ONNX Runtime) |
 | Pose estimation (PC, CUDA) | 🟨 Code path exists, not tested (CPU-only ONNX Runtime installed) |
 | Auto-framing + smoothing | ✅ Done, checked on 4 clips |
-| Face lighting restoration | 🟨 Implemented; effect not yet demonstrated (needs closer, over-exposed footage) |
+| Face lighting restoration | 🟨 Implemented; verified on synthetic over-exposure only ([`docs/lighting_eval.md`](docs/lighting_eval.md): lowers face brightness error ~15%, reduces glare but does not recover clipped detail); not yet shown on real stage footage |
 | Split-screen debug view | ✅ Done |
 | Unit tests | ✅ 82 passing (`pytest tests`; no models or GPU needed). The 2 on-device tests skip without a UGen300; a few others skip depending on installed packages (`onnx`, `hailo_platform`) |
 | UGen300 (Hailo) backend | ✅ Done: precompiled YOLOv8m-pose HEF, async inference, measured on 4 clips ([`docs/ugen300.md`](docs/ugen300.md)) |
@@ -305,7 +305,7 @@ stagelens/
 
 **Stage I (by 2026/10/14)** — PC prototype
 - ✅ Auto-framing with smoothed virtual camera
-- 🟨 Face lighting restoration (implemented; effect still to be demonstrated)
+- 🟨 Face lighting restoration (implemented; verified on synthetic over-exposure only — [`docs/lighting_eval.md`](docs/lighting_eval.md); not yet shown on real stage footage)
 - ✅ Split-screen demo video, benchmarks and proposal slides
 
 **Stage II (2026/11/6 – 12/4)** — UGen300 integration
