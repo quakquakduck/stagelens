@@ -7,7 +7,7 @@ from .datatypes import FrameResult, Person
 from .detection import PoseBackend, Tracker, make_backend
 from .framing import TargetPlanner, VirtualCamera, crop_region, target_to_rect, warp_to_output
 from .lighting import FaceRestorer
-from .overlay import compose_view, render_size
+from .overlay import backend_label, compose_view, render_size
 from .utils import StageTimer
 
 
@@ -60,9 +60,10 @@ class Pipeline:
         stages = "  ".join(f"{k} {last[k]:.1f}" for k in ("detect", "framing", "lighting", "render", "compose", "write")
                            if k in last)
         return [
+            backend_label(getattr(self.backend, "name", "")),
             f"FPS {self.timer.fps():.1f}   latency {last.get('latency', 0.0):.0f} ms",
             f"{stages} ms" if stages else "",
-            f"zoom {self.camera.zoom:.2f}x   persons {n_persons}   {getattr(self.backend, 'name', '')}",
+            f"zoom {self.camera.zoom:.2f}x   persons {n_persons}",
         ]
 
     def close(self) -> None:

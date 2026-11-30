@@ -77,6 +77,24 @@ def draw_label(img: np.ndarray, text: str, org: tuple[float, float], color=(255,
     cv2.putText(img, text, (x, y), FONT, font_scale, color, thick, cv2.LINE_AA)
 
 
+def backend_label(name: str) -> str:
+    """HUD 上的後端標籤：Hailo 後端標成 UGen300 裝置名稱，讓畫面看得出 NPU 在跑。
+
+    "hailo (yolov8m_pose, async)" → "Backend: ASUS UGen300 (Hailo-10H NPU) | yolov8m_pose, async"
+    "rtmpose-balanced@cpu"        → "Backend: rtmpose-balanced@cpu"
+    （cv2 的 Hershey 字型只支援 ASCII，所以用 "|" 分隔。）
+    """
+    name = (name or "").strip()
+    if not name:
+        return ""
+    if name.startswith("hailo"):
+        detail = name[len("hailo"):].strip()
+        if detail.startswith("(") and detail.endswith(")"):
+            detail = detail[1:-1]
+        return "Backend: ASUS UGen300 (Hailo-10H NPU)" + (f" | {detail}" if detail else "")
+    return f"Backend: {name}"
+
+
 def draw_hud(img: np.ndarray, lines: list[str], origin: tuple[int, int] | None = None) -> None:
     fs = max(0.45, img.shape[0] / 1080 * 0.8)
     step = int(32 * fs)

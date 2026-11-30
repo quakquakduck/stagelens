@@ -185,6 +185,8 @@ Tested on Ubuntu (x86_64) with the UGen300 over USB-C. Full setup steps: [`docs/
    python src/main.py --backend hailo --set hailo.async_infer=false --input samples/demo.mp4
    ```
 
+To produce demo footage of the UGen300 in action in one command, run `scripts/record_demo.sh` (see [Recording the demo](docs/ugen300.md#recording-the-demo)).
+
 Hailo options live under `hailo:` in [`configs/default.yaml`](configs/default.yaml). `hailo.async_infer` is `true` by default. An optional two-stage path, `hailo.model_family: yolox_rtmpose`, runs the Stage I YOLOX + RTMPose models on the NPU instead; it needs HEFs you compile yourself with the Hailo Dataflow Compiler (see [`docs/hailo_port.md`](docs/hailo_port.md)).
 
 ## Project Status

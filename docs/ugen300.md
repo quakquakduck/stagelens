@@ -69,6 +69,37 @@ python scripts/benchmark.py --backend hailo --input samples/clip_A_1m54.mp4
 
 Options live under `hailo:` in [`configs/default.yaml`](../configs/default.yaml) (`hef`, `score_thr`, `nms_iou`, `max_det`, `async_infer`). `infer_long_side` does not apply: the HEF input is fixed at 640×640.
 
+## Recording the demo
+
+`scripts/record_demo.sh` produces demo footage of StageLens running on the UGen300 in one command:
+
+```bash
+scripts/record_demo.sh                                   # clip A, split view → out/demo_ugen300_clip_A_1m54_split.mp4
+scripts/record_demo.sh --live                            # same, and also show the preview window for a screen recorder
+scripts/record_demo.sh samples/clip_B_4m06.mp4 debug     # another clip / view (split | debug | output)
+scripts/record_demo.sh samples/clip_A_1m54.mp4 split -- --max-frames 600   # extra args go to src/main.py
+```
+
+The script first runs `hailortcli fw-control identify` and prints the device lines (`Executing on device: usb/…`, `Firmware Version: 5.5.0`, `Device Architecture: HAILO10H`, plus the 1.5 A power warning if it applies). It then runs `src/main.py --backend hailo --view <view> --debug --output out/demo_ugen300_<clip>_<view>.mp4` (original audio kept). Python defaults to `~/ugen/venv/bin/python`; override with `PYTHON=...`.
+
+What appears on screen in the split view: the raw stage on the left with skeletons, track IDs, the target box (yellow, dashed) and the crop window (green); the directed StageLens output on the right; and a HUD below the raw panel:
+
+```
+Backend: ASUS UGen300 (Hailo-10H NPU) | yolov8m_pose, async
+FPS 47.9   latency 16 ms
+detect 4.2  framing 0.4  lighting 3.9  render 2.8  compose 6.7  write 2.4 ms
+zoom 2.27x   persons 5
+```
+
+The backend line only appears with `--debug` (or `--view debug`); the default `output` view is unchanged. With split view and MP4 encoding, clip A runs at about 45–48 FPS (600 frames, 1.5 A port); the higher numbers in [Results](#results) come from `scripts/benchmark.py` (output view, no debug overlay, no video encoding).
+
+Suggested shots for the video:
+
+1. The terminal running `scripts/record_demo.sh`, with `hailortcli` detecting the device (`HAILO10H`, firmware 5.5.0).
+2. The physical UGen300 plugged into the laptop's USB-C port.
+3. The split view running live (`--live`), raw stage vs. directed output.
+4. A close-up of the HUD: the UGen300 backend line, FPS and latency.
+
 ## Power
 
 The UGen300 needs a USB-C port that advertises 3.0 A for full performance. Our development laptop's only USB-C port advertises 1.5 A, so HailoRT runs the module in reduced-performance mode and prints a warning. **All numbers below were measured in that mode** and are a lower bound. A powered USB-C hub whose downstream port supplies 5 V / 3 A removes the limit; `hailortcli fw-control identify` no longer prints the warning when it works.
