@@ -73,7 +73,10 @@ g ≤ 1.5. "Same" in the better/same/worse column means the restorer left the fa
 
 Re-detection at g = 3: original 30/30, degraded 29/30, restored 29/30.
 
-![SYNTHETIC over-exposure: original, degraded g=3, restored, |restored − degraded| × 4](../assets/figures/lighting_synthetic.png)
+The comparison figure (original, degraded g = 3, restored, |restored − degraded| × 4 for two faces) is
+not included in this repository: it is cropped from downloaded performance footage and shows
+identifiable faces, so we do not publish it. Generate it locally with the command under
+[Reproduce](#reproduce).
 
 ## What this shows — and what it does not
 
@@ -108,7 +111,7 @@ Re-detection at g = 3: original 30/30, degraded 29/30, restored 29/30.
 
 ```bash
 python scripts/eval_lighting.py --frames 30 --gains 1,1.5,2,3,4 \
-    --figure assets/figures/lighting_synthetic.png
+    --figure out/lighting_eval/figure.png
 ```
 
 CPU only, about 2.5 minutes on the dev laptop (under 1 minute with cached detections in

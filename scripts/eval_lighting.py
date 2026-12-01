@@ -287,7 +287,7 @@ def main() -> int:
     ap.add_argument("--redetect-gain", type=float, default=3.0, help="0 to skip re-detection")
     ap.add_argument("--cache", default="out/lighting_eval/detections.npz")
     ap.add_argument("--out", default="out/lighting_eval/summary.json")
-    ap.add_argument("--figure", help="write comparison figure (e.g. assets/figures/lighting_synthetic.png)")
+    ap.add_argument("--figure", help="write comparison figure (e.g. out/lighting_eval/figure.png)")
     ap.add_argument("--figure-gain", type=float, default=3.0)
     args = ap.parse_args()
 

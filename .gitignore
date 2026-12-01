@@ -229,3 +229,6 @@ samples/*.mp4
 conversation_2026-10-08.md
 stagelens/IMPLEMENTATION_GUIDE.md
 IMPLEMENTATION_GUIDE.md
+
+# Contains identifiable faces from downloaded footage; never commit
+assets/figures/lighting_synthetic.png
