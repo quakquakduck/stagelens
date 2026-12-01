@@ -179,3 +179,145 @@ def test_reset(cfgs):
     mp.reset()
     assert mp.active_preset == "wide" and mp.blend == 1.0 and mp.lead_ids == ()
     assert all(p.lead_ids == () for p in mp.planners.values())
+
+
+# ---------- 追焦單人（follow 段落） ----------
+
+from src.framing.director import FOLLOW_LOST_S, Follow, FollowTracker  # noqa: E402
+from src.framing.target import compute_target  # noqa: E402
+
+from .helpers import make_person  # noqa: E402
+
+
+@pytest.mark.parametrize("data, match", [
+    ({"segments": [{"start": 0, "end": 5, "preset": "wide", "follow": {"id": 1}}]}, "exactly one"),
+    ({"segments": [{"start": 0, "end": 5}]}, "exactly one"),
+    ({"segments": [{"start": 0, "end": 5, "follow": {"id": -1}}]}, "track id"),
+    ({"segments": [{"start": 0, "end": 5, "follow": {"at": 6, "x": 1, "y": 1}}]}, "inside the segment"),
+    ({"segments": [{"start": 0, "end": 5, "follow": {"at": 1, "x": 1}}]}, "follow needs"),
+    ({"segments": [{"start": 0, "end": 5, "follow": 3}]}, "must be a mapping"),
+])
+def test_parse_follow_errors(data, match):
+    with pytest.raises(ValueError, match=match):
+        parse_segments(data, PRESETS)
+
+
+def test_parse_follow_ok():
+    plan = parse_segments({"segments": [{"start": 2, "end": 5, "follow": {"id": 3}},
+                                        {"start": 5, "end": 9, "follow": {"at": 6, "x": 800, "y": 500}}]}, PRESETS)
+    assert plan.segments[0].follow == Follow(id=3)
+    assert plan.segments[1].follow == Follow(at=6.0, x=800.0, y=500.0)
+    assert plan.preset_at(3) == "normal"              # 追焦段落的退回版本 = default
+    assert plan.presets() == {"normal"}
+
+
+def _trio(ids=(0, 1, 2), xs=(500, 960, 1420)):
+    return [make_person(x, 400, 400, track_id=i) for i, x in zip(ids, xs)]
+
+
+def _run(mp, frames):
+    return [mp.update(f) for f in frames]
+
+
+def test_follow_frames_only_that_person(cfgs):
+    plan = parse_segments({"default": "wide", "transition_s": 0,
+                           "segments": [{"start": 0, "end": 10, "follow": {"id": 2}}]}, PRESETS)
+    mp = MultiPresetPlanner(W, H, FPS, cfgs, plan)
+    out = _run(mp, [_trio() for _ in range(30)])[-1]
+    alone = compute_target([_trio()[2]], W, H, cfgs["wide"])
+    assert np.allclose(out, alone)
+    assert mp.active_preset == "follow:0" and mp.lead_ids == (2,)
+
+
+def test_follow_by_point_picks_box(cfgs):
+    plan = parse_segments({"default": "wide", "transition_s": 0,
+                           "segments": [{"start": 0, "end": 10, "follow": {"at": 0.5, "x": 500, "y": 600}}]},
+                          PRESETS)
+    mp = MultiPresetPlanner(W, H, FPS, cfgs, plan)
+    _run(mp, [_trio() for _ in range(int(0.5 * FPS))])
+    assert mp.active_preset == "wide"                 # at 之前還沒鎖定
+    _run(mp, [_trio() for _ in range(5)])
+    assert mp.active_preset == "follow:0" and mp.lead_ids == (0,)
+    assert mp.follow_events()[0]["event"] == "pick"
+
+
+def test_follow_point_on_empty_space_errors(cfgs):
+    ft = FollowTracker(Follow(at=0.0, x=10, y=10), H, FPS, cfgs["wide"])
+    with pytest.raises(ValueError, match="no performer box contains"):
+        ft.update(_trio(), 0.0, True)
+
+
+def test_follow_handover_to_new_id_nearby(cfgs):
+    ft = FollowTracker(Follow(id=1), H, FPS, cfgs["wide"])
+    assert ft.update(_trio(), 0.0, True).track_id == 1
+    swapped = _trio(ids=(0, 7, 2), xs=(500, 990, 1420))   # 追蹤器把 1 號換成 7 號、稍微移動
+    assert ft.update(swapped, 0.1, True).track_id == 7
+    assert ft.events[-1] == {"t": 0.1, "event": "handover", "from": 1, "to": 7, "dist_h": pytest.approx(30 / 400, abs=0.01)}
+
+
+def test_follow_no_handover_to_far_or_known_person(cfgs):
+    ft = FollowTracker(Follow(id=1), H, FPS, cfgs["wide"])
+    ft.update(_trio(), 0.0, True)
+    far = [make_person(500, 400, 400, track_id=0), make_person(1800, 400, 400, track_id=9)]
+    held = ft.update(far, 0.1, True)                      # 遠處的新人不接；舊的 0 號不接
+    assert held.track_id == 1                             # 鏡頭停在最後的位置
+    assert not any(e["event"] == "handover" for e in ft.events)
+
+
+def test_follow_gives_up_then_falls_back_to_default(cfgs):
+    plan = parse_segments({"default": "wide", "transition_s": 0,
+                           "segments": [{"start": 0, "end": 30, "follow": {"id": 1}}]}, PRESETS)
+    mp = MultiPresetPlanner(W, H, FPS, cfgs, plan)
+    _run(mp, [_trio() for _ in range(10)])
+    gone = [make_person(500, 400, 400, track_id=0)]
+    for _ in range(int((FOLLOW_LOST_S + 0.2) * FPS)):
+        mp.update(gone)
+    assert mp.active_preset == "wide"
+    assert mp.follow_events()[-1]["event"] == "give_up"
+    out = mp.update(gone)
+    assert np.allclose(out, mp._last["wide"])            # 輸出 = wide 版本的目標
+
+
+def test_follow_transition_blends(cfgs):
+    plan = parse_segments({"default": "wide", "transition_s": 0.5,
+                           "segments": [{"start": 1.0, "end": 10, "follow": {"id": 2}}]}, PRESETS)
+    mp = MultiPresetPlanner(W, H, FPS, cfgs, plan)
+    outs = _run(mp, [_trio() for _ in range(int(2 * FPS))])
+    k = int(1.0 * FPS)
+    wide = compute_target(_trio(), W, H, cfgs["wide"])
+    alone = compute_target([_trio()[2]], W, H, cfgs["wide"])
+    assert np.allclose(outs[k - 1], wide)
+    mid = outs[k + int(0.25 * FPS)]
+    assert np.all(np.minimum(wide, alone) - 1e-6 <= mid) and np.all(mid <= np.maximum(wide, alone) + 1e-6)
+    assert np.allclose(outs[-1], alone)
+
+
+def test_follow_handover_uses_recent_max_height(cfgs):
+    """被擋住前框縮小（只剩上半身），重新出現時恢復原本身高，仍要接得上。"""
+    ft = FollowTracker(Follow(id=1), H, FPS, cfgs["wide"])
+    for k in range(10):
+        ft.update(_trio(), k / FPS, True)
+    shrunk = [make_person(500, 400, 400, track_id=0), make_person(960, 400, 270, track_id=1),
+              make_person(1420, 400, 400, track_id=2)]
+    ft.update(shrunk, 10 / FPS, True)
+    back = [make_person(500, 400, 400, track_id=0), make_person(960 + 200, 400, 400, track_id=8),
+            make_person(1420, 400, 400, track_id=2)]
+    assert ft.update(back, 11 / FPS, True).track_id == 8
+
+
+def test_follow_known_neighbour_not_taken_but_duplicate_is(cfgs):
+    from src.framing.director import FOLLOW_KNOWN_S
+    # 3 號一直站在 1 號旁邊（同框 > FOLLOW_KNOWN_S）：1 號消失時不能接給他
+    ft = FollowTracker(Follow(id=1), H, FPS, cfgs["wide"])
+    n = int((FOLLOW_KNOWN_S + 0.3) * FPS)
+    pair = lambda: [make_person(960, 400, 400, track_id=1), make_person(1060, 400, 400, track_id=3)]
+    for k in range(n):
+        ft.update(pair(), k / FPS, True)
+    assert ft.update([make_person(1060, 400, 400, track_id=3)], n / FPS, True).track_id == 1   # 停在原地
+    # 換號時新號 5 比舊號早出現 0.1 s（同框很短）：仍可接手
+    ft = FollowTracker(Follow(id=1), H, FPS, cfgs["wide"])
+    for k in range(10):
+        ft.update([make_person(960, 400, 400, track_id=1)], k / FPS, True)
+    for k in range(10, 13):
+        ft.update([make_person(960, 400, 400, track_id=1), make_person(965, 400, 400, track_id=5)], k / FPS, True)
+    assert ft.update([make_person(965, 400, 400, track_id=5)], 13 / FPS, True).track_id == 5

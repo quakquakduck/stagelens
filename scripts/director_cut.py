@@ -15,6 +15,9 @@ segments.yaml 只寫要改的段落，其他時間用 default：
     transition_s: 0.5
     segments:
       - {start: 13.5, end: 17.0, preset: sensitive}
+      - {start: 20.0, end: 30.0, follow: {id: 3}}                    # 只追焦 3 號（編號看 preview 的 raw 欄 / tracks.md）
+      - {start: 30.0, end: 40.0, follow: {at: 31.0, x: 820, y: 540}}  # 31 s 時框住原畫面 (820, 540) 的人
+追焦對象消失時會接手附近新出現的人；接錯了就在那個秒數補一段 follow 重新指定（看 render_report.json 的 follow_events）。
 看完成品覺得哪段不好，只要改這個檔再跑一次 render（不用重跑 detect）。
 所有 main.py 的參數（--config、--set、--detect-every ...）都可以使用。
 """
@@ -126,6 +129,8 @@ def cmd_preview(args, cfg) -> int:
         columns.append("director")
 
     cell = (args.cell_width, round(args.cell_width * src.height / src.width / 2) * 2)
+    scale = cell[0] / src.width
+    tracks: dict[int, dict] = {}
     pipes, metrics = {}, {}
     for name in columns:
         c = copy.deepcopy(cfg)
@@ -140,14 +145,14 @@ def cmd_preview(args, cfg) -> int:
         metrics[name] = QualityMetrics(src.width, src.height, c.framing)
 
     video = out / "preview.mp4"
-    writer = make_writer(str(video), (cell[0] * len(columns), cell[1]), src.fps, None, cfg.encoder)
+    writer = make_writer(str(video), (cell[0] * (len(columns) + 1), cell[1]), src.fps, None, cfg.encoder)
     total = frame_limit(src, cfg)
     try:
         for idx, frame in tqdm(src, total=total, desc="preview", unit="frame"):
             if cfg.max_frames and idx >= cfg.max_frames:
                 break
             t = idx / src.fps
-            tiles = []
+            tiles = [None]
             for name in columns:
                 view, res = pipes[name].process(idx, frame, t)
                 metrics[name].update(res)
@@ -157,6 +162,10 @@ def cmd_preview(args, cfg) -> int:
                 label += f"  {pipes[name].camera.zoom:.2f}x" + ("  lead" if res.lead_ids else "")
                 draw_label(view, label, (8, 22), font_scale=0.5)
                 tiles.append(view)
+            persons = pipes[columns[0]].persons              # 每欄的 tracker 都一樣（同一份偵測）
+            if idx % cfg.detect_every == 0:
+                update_tracks(tracks, persons, t)
+            tiles[0] = raw_with_ids(frame, persons, cell, scale)
             strip = np.hstack(tiles)
             draw_label(strip, f"{t:6.1f} s", (8, cell[1] - 10), font_scale=0.6)
             writer.write(strip)
@@ -168,14 +177,48 @@ def cmd_preview(args, cfg) -> int:
     (out / "timeline.json").write_text(json.dumps(timeline, indent=2), encoding="utf-8")
     md = timeline_markdown(timeline, columns)
     (out / "timeline.md").write_text(md, encoding="utf-8")
+    (out / "tracks.md").write_text(tracks_markdown(tracks, src.width, src.height), encoding="utf-8")
     tmpl = out / "segments.yaml"
     if tmpl.exists() and not args.overwrite_template:
         print(f"keeping existing {tmpl} (use --overwrite-template to regenerate)")
     else:
         tmpl.write_text(segments_template(timeline), encoding="utf-8")
     print(md)
-    print(f"preview → {video}\ntimeline → {out / 'timeline.md'}\nsegments template → {tmpl}")
+    print(f"preview → {video}\ntimeline → {out / 'timeline.md'}\ntracks → {out / 'tracks.md'}\n"
+          f"segments template → {tmpl}")
     return 0
+
+
+def raw_with_ids(frame, persons, cell, scale):
+    """原畫面縮小 + 每個人頭上標 track id（追焦段落用這個編號，或用原畫面座標點人）。"""
+    tile = cv2.resize(frame, cell, interpolation=cv2.INTER_AREA)
+    for p in persons:
+        if p.track_id < 0:
+            continue
+        x, y = (p.bbox[0] + p.bbox[2]) / 2 * scale, p.bbox[1] * scale
+        cv2.rectangle(tile, (int(p.bbox[0] * scale), int(p.bbox[1] * scale)),
+                      (int(p.bbox[2] * scale), int(p.bbox[3] * scale)), (0, 200, 255), 1)
+        draw_label(tile, str(p.track_id), (int(x) - 6, max(int(y) - 4, 12)), font_scale=0.45)
+    draw_label(tile, "raw (ids)", (8, 22), font_scale=0.5)
+    return tile
+
+
+def update_tracks(tracks: dict, persons, t: float) -> None:
+    for p in persons:
+        if p.track_id < 0:
+            continue
+        cx, cy = (p.bbox[0] + p.bbox[2]) / 2, (p.bbox[1] + p.bbox[3]) / 2
+        r = tracks.setdefault(p.track_id, {"first": t, "last": t, "n": 0, "x": 0.0, "y": 0.0})
+        r["last"], r["n"], r["x"], r["y"] = t, r["n"] + 1, r["x"] + cx, r["y"] + cy
+
+
+def tracks_markdown(tracks: dict, W: int, H: int) -> str:
+    lines = [f"# track ids（原畫面 {W}x{H}；同一個人換號時，看哪個新 id 在附近出現）", "",
+             "| id | first s | last s | detections | mean center (x, y) |", "|---|---|---|---|---|"]
+    for tid, r in sorted(tracks.items(), key=lambda kv: kv[1]["first"]):
+        lines.append(f"| {tid} | {r['first']:.1f} | {r['last']:.1f} | {r['n']} | "
+                     f"({r['x'] / r['n']:.0f}, {r['y'] / r['n']:.0f}) |")
+    return "\n".join(lines) + "\n"
 
 
 def timeline_markdown(timeline: dict, columns: list[str]) -> str:
@@ -211,6 +254,8 @@ def segments_template(timeline: dict, min_gap: float = 0.3) -> str:
         runs.append(cur)
     out = ["# director-assisted 段落設定：只寫要改的段落，其他時間用 default。",
            "# preset: wide | normal | sensitive；時間單位秒，[start, end)。",
+           "# 只追焦一個人：{start: 20.0, end: 30.0, follow: {id: 3}}（編號看 preview 的 raw 欄 / tracks.md），",
+           "#   或 {start: 20.0, end: 30.0, follow: {at: 21.0, x: 820, y: 540}}（at 秒時框住原畫面 (x, y) 的人）。",
            "default: normal", "transition_s: 0.5", "segments: []"]
     if runs:
         out.append("# 建議（sensitive 比 normal 放大多 ≥%.1fx 的秒數；看過 preview.mp4 再決定）。" % min_gap)
@@ -259,7 +304,10 @@ def cmd_render(args, cfg) -> int:
             draw_label(view, WATERMARK, (view.shape[1] - int(330 * fs / 0.7), view.shape[0] - int(16 * fs)),
                        font_scale=fs)
             if args.show_preset:
-                draw_label(view, f"preset: {planner.active_preset}  blend {planner.blend:.2f}",
+                src_label = planner.active_preset
+                if src_label.startswith("follow:") and planner.lead_ids:
+                    src_label = f"follow id {planner.lead_ids[0]}"
+                draw_label(view, f"{src_label}  blend {planner.blend:.2f}",
                            (int(12 * fs), view.shape[0] - int(16 * fs)), font_scale=fs)
             writer.write(view)
     finally:
@@ -269,6 +317,7 @@ def cmd_render(args, cfg) -> int:
 
     fc = cfg.framing
     report = {"input": cfg.input, "segments": str(args.segments), "video": video, "switches": switches,
+              "follow_events": planner.follow_events(),
               "max_pan_per_frame_w": max_pan, "max_zoom_step_per_frame_w": max_dzoom,
               "camera_caps_w": {"max_pan_xy": float(np.hypot(fc.max_pan, fc.max_pan)), "max_zoom": fc.max_zoom},
               "quality": metrics.summary(), "per_second": metrics.per_second()}
@@ -276,6 +325,8 @@ def cmd_render(args, cfg) -> int:
     rpath.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"video → {video}\nreport → {rpath}")
     print(f"switches: {switches}")
+    for e in planner.follow_events():
+        print(f"follow: {e}")
     print(f"max pan/frame {max_pan:.4f} W (cap {report['camera_caps_w']['max_pan_xy']:.4f}), "
           f"max zoom step {max_dzoom:.4f} W (cap {fc.max_zoom:.4f})")
     return 0
