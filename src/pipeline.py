@@ -13,12 +13,13 @@ from .utils import StageTimer
 
 class Pipeline:
     def __init__(self, cfg, width: int, height: int, fps: float,
-                 backend: PoseBackend | None = None, collect_stats: bool = False):
+                 backend: PoseBackend | None = None, collect_stats: bool = False, planner=None):
         self.cfg = cfg
         self.W, self.H = width, height
         self.backend = backend if backend is not None else make_backend(cfg)
         self.tracker = Tracker(cfg.tracker.iou_thr, cfg.tracker.max_age)
-        self.planner = TargetPlanner(width, height, fps, cfg.framing)
+        # planner：可注入同介面的物件（update(persons, fresh)、lead_ids），例如導播模式的 MultiPresetPlanner
+        self.planner = planner if planner is not None else TargetPlanner(width, height, fps, cfg.framing)
         self.camera = VirtualCamera(width, height, cfg.framing)
         self.restorer = FaceRestorer(cfg.lighting, collect_stats) if cfg.lighting.enabled else None
         self.timer = StageTimer()
