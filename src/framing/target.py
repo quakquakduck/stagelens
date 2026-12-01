@@ -15,27 +15,42 @@ def valid_persons(persons: list[Person], H: int, cfg) -> list[Person]:
             if p.visible().sum() >= MIN_KEYPOINTS and (p.bbox[3] - p.bbox[1]) >= cfg.min_person_h * H]
 
 
-def subject_box(persons: list[Person], W: int, H: int, cfg) -> np.ndarray | None:
-    """所有有效人物可見關鍵點的外框 + 留白；人太分散時回傳全景。沒人時回傳 None。"""
+def raw_box(persons: list[Person], W: int, H: int, cfg) -> tuple[np.ndarray, bool, int] | None:
+    """有效人物可見關鍵點的外框（未留白）、是否為全景、有效人數。沒人時回傳 None。"""
     valid = valid_persons(persons, H, cfg)
     if not valid:
         return None
     pts = np.concatenate([p.keypoints[p.visible()] for p in valid])
     x0, y0 = pts.min(0)
     x1, y1 = pts.max(0)
-    w, h = x1 - x0, y1 - y0
-    if w > cfg.spread_full * W:
+    box = np.array([x0, y0, x1, y1], dtype=np.float64)
+    full = bool(x1 - x0 > cfg.spread_full * W)
+    return box, full, len(valid)
+
+
+def pad_box(box: np.ndarray, full: bool, W: int, H: int, cfg, pad_side: float | None = None) -> np.ndarray:
+    if full:
         return np.array([0.0, 0.0, W, H])
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    side = cfg.pad_side if pad_side is None else pad_side
     # 頭頂要多留：關鍵點最高只到眼睛 / 耳朵，不加會切頭
-    return np.array([x0 - cfg.pad_side * w, y0 - cfg.pad_top * h,
-                     x1 + cfg.pad_side * w, y1 + cfg.pad_bottom * h], dtype=np.float64)
+    return np.array([x0 - side * w, y0 - cfg.pad_top * h,
+                     x1 + side * w, y1 + cfg.pad_bottom * h], dtype=np.float64)
 
 
-def box_to_target(box: np.ndarray, W: int, H: int, cfg) -> np.ndarray:
+def subject_box(persons: list[Person], W: int, H: int, cfg) -> np.ndarray | None:
+    """所有有效人物的外框 + 留白；人太分散時回傳全景。沒人時回傳 None。"""
+    r = raw_box(persons, W, H, cfg)
+    return None if r is None else pad_box(r[0], r[1], W, H, cfg)
+
+
+def box_to_target(box: np.ndarray, W: int, H: int, cfg, zoom_max: float | None = None) -> np.ndarray:
     """外框 → 符合輸出比例、縮放受限的 (cx, cy, crop_w)。"""
     x0, y0, x1, y1 = box
     crop_w = max(x1 - x0, (y1 - y0) * cfg.aspect)
-    crop_w = float(np.clip(crop_w, W / cfg.zoom_max, min(W, H * cfg.aspect)))
+    zmax = cfg.zoom_max if zoom_max is None else zoom_max
+    crop_w = float(np.clip(crop_w, W / zmax, min(W, H * cfg.aspect)))
     return np.array([(x0 + x1) / 2, (y0 + y1) / 2, crop_w])
 
 
@@ -70,22 +85,30 @@ class TargetPlanner:
             raise ValueError(f"lead selection needs fps > 0, got {fps}")
         self.lead_ids: tuple[int, ...] = ()
         self._last_fresh: int | None = None
+        self.group = False
 
     def update(self, persons: list[Person], fresh: bool = True) -> np.ndarray | None:
         """fresh：persons 是否為這一幀的新偵測（隔幀推論時中間幀沿用舊結果，不更新動作能量）。"""
         if self.lead is not None:
             persons = self._select_lead(persons, fresh)
-        box = subject_box(persons, self.W, self.H, self.cfg)
-        if box is not None:
-            self._history.append((self._frame, box))
+        r = raw_box(persons, self.W, self.H, self.cfg)
+        if r is not None:
+            self._history.append((self._frame, *r))
         while self._history and self._history[0][0] <= self._frame - self.window:
             self._history.popleft()
         self._frame += 1
         if not self._history:
+            self.group = False
             return None
-        boxes = np.array([b for _, b in self._history])
+        # 群體模式：時間窗內最多有 group_min_people 人以上 → 放大上限降低、左右多留白。
+        # 用時間窗內的最大人數，人數在門檻附近跳動時不會來回推拉；主角模式只框 1–2 人，不會觸發。
+        gmin = getattr(self.cfg, "group_min_people", 0)
+        self.group = bool(gmin) and max(n for *_, n in self._history) >= gmin
+        side = self.cfg.group_pad_side if self.group else None
+        boxes = np.array([pad_box(b, full, self.W, self.H, self.cfg, side) for _, b, full, _ in self._history])
         union = np.array([boxes[:, 0].min(), boxes[:, 1].min(), boxes[:, 2].max(), boxes[:, 3].max()])
-        return box_to_target(union, self.W, self.H, self.cfg)
+        return box_to_target(union, self.W, self.H, self.cfg,
+                             self.cfg.group_zoom_max if self.group else None)
 
     def _select_lead(self, persons: list[Person], fresh: bool) -> list[Person]:
         valid = valid_persons(persons, self.H, self.cfg)
@@ -99,6 +122,7 @@ class TargetPlanner:
     def reset(self) -> None:
         self._history.clear()
         self._frame = 0
+        self.group = False
         if self.lead is not None:
             self.lead.reset()
             self.lead_ids = ()

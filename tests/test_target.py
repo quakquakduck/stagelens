@@ -70,3 +70,68 @@ def test_planner_bridges_short_detection_gaps(framing_cfg):
     for _ in range(30):
         last = planner.update([])
     assert last is None
+
+
+# ---------------------------------------------------------------- 群體構圖
+def _group_cfg(cfg, **kw):
+    cfg.group_min_people, cfg.group_zoom_max, cfg.group_pad_side = 4, 1.7, 0.25
+    for k, v in kw.items():
+        setattr(cfg, k, v)
+    return cfg
+
+
+def _row(n, spacing=110, cx=960, top=500, height=300):
+    return [make_person(cx + (i - (n - 1) / 2) * spacing, top, height, track_id=i) for i in range(n)]
+
+
+def test_group_mode_caps_zoom_and_widens_sides(framing_cfg):
+    cfg = _group_cfg(framing_cfg)
+    planner = TargetPlanner(W, H, 30, cfg)
+    row = _row(6)
+    target = planner.update(row)
+    assert planner.group
+    assert target[2] >= W / cfg.group_zoom_max - 1e-6
+    x0, _, x1, _ = target_to_rect(target, cfg.aspect)
+    margin = 0.03 * (x1 - x0)
+    assert min(p.bbox[0] for p in row) >= x0 + margin
+    assert max(p.bbox[2] for p in row) <= x1 - margin
+
+
+def test_small_group_unchanged_by_group_mode(framing_cfg):
+    duo = _row(2, spacing=200)
+    base = TargetPlanner(W, H, 30, framing_cfg).update(duo)
+    planner = TargetPlanner(W, H, 30, _group_cfg(framing_cfg))
+    assert np.allclose(planner.update(duo), base)
+    assert not planner.group
+
+
+def test_group_mode_uses_window_max_count(framing_cfg):
+    cfg = _group_cfg(framing_cfg)
+    planner = TargetPlanner(W, H, 30, cfg)
+    four, three = _row(4), _row(4)[:3]
+    planner.update(four)
+    window = round(cfg.burst_window_s * 30)
+    for _ in range(window - 1):          # 人數在門檻附近掉到 3：時間窗內仍有 4 人 → 維持群體
+        planner.update(three)
+        assert planner.group
+    for _ in range(2):
+        planner.update(three)
+    assert not planner.group
+
+
+def test_group_mode_off_by_default(framing_cfg):
+    planner = TargetPlanner(W, H, 30, framing_cfg)
+    row = _row(6)
+    assert np.allclose(planner.update(row), compute_target(row, W, H, framing_cfg))
+    assert not planner.group
+
+
+def test_lead_frames_skip_group_mode(framing_cfg):
+    cfg = _group_cfg(framing_cfg, lead_enabled=True)
+    planner = TargetPlanner(W, H, 30, cfg)
+    planner.lead_ids = (0,)
+    planner.lead.update = lambda valid, dt: (0,)      # 強制主角 = 0 號
+    for _ in range(30):
+        target = planner.update(_row(6))
+    assert not planner.group
+    assert target[2] < W / cfg.group_zoom_max

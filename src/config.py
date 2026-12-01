@@ -86,6 +86,9 @@ class FramingConfig:
     pad_top: float = 0.15
     pad_bottom: float = 0.08
     pad_side: float = 0.15
+    group_min_people: int = 0       # 時間窗內 ≥ 此人數 → 群體構圖（0 = 關）
+    group_zoom_max: float = 1.7     # 群體構圖的放大上限
+    group_pad_side: float = 0.25    # 群體構圖的左右留白
     interp: str = "cubic"
     # 主角選擇（Stage II 實驗，預設關閉；見 src/framing/lead.py）
     lead_enabled: bool = False
@@ -327,5 +330,12 @@ def _finalize(cfg: Config) -> None:
     if int(f.lead_max_group) < 1:
         raise ValueError(f"framing.lead_max_group must be >= 1, got {f.lead_max_group}")
     f.lead_max_group = int(f.lead_max_group)
+    if int(f.group_min_people) < 0:
+        raise ValueError(f"framing.group_min_people must be >= 0, got {f.group_min_people}")
+    f.group_min_people = int(f.group_min_people)
+    if f.group_zoom_max < 1:
+        raise ValueError(f"framing.group_zoom_max must be >= 1, got {f.group_zoom_max}")
+    if f.group_pad_side < 0:
+        raise ValueError(f"framing.group_pad_side must be >= 0, got {f.group_pad_side}")
     if not 0 < f.lead_stand_ratio <= 1:
         raise ValueError(f"framing.lead_stand_ratio must be in (0, 1], got {f.lead_stand_ratio}")

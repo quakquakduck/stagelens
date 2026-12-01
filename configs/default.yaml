@@ -64,6 +64,11 @@ framing:
   pad_top: 0.15
   pad_bottom: 0.08
   pad_side: 0.15
+  # 群體構圖：0.7 s 時間窗內最多有 ≥ group_min_people 個有效人物時，放大上限改用 group_zoom_max、
+  # 左右留白改用 group_pad_side（群舞時最外側的人不會貼邊）；主角模式只框 1–2 人，不受影響。0 = 關
+  group_min_people: 4
+  group_zoom_max: 1.9
+  group_pad_side: 0.25
   interp: cubic         # linear | cubic（放大時的插值）
   # 主角選擇（Stage II 實驗，預設關閉）：一兩人在跳、其他人靜止時把畫面收到動得明顯較多的人
   lead_enabled: false

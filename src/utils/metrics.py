@@ -11,6 +11,10 @@
 |              | 或下緣，或頭頂（最高頭部點 − 8% 框高，最多到原畫面頂端）  |
 |              | 高於裁切框上緣的幀                                       |
 | 主角完整率   | 有選定主角的幀中，主角可見關鍵點全部在框內的比例         |
+| 邊緣擁擠率   | 有效人物的幀中，有畫面內的人（≥50% 可見關鍵點在框內）人物 |
+|              | 框距裁切框左右邊 < 3% 框寬或超出的幀；裁切框已貼原畫面邊 |
+|              | 的那一側不算（沒辦法再往外）                             |
+| 腳底貼邊率   | 同上，人物框下緣距裁切框下緣 < 2% 框高或超出             |
 """
 from __future__ import annotations
 
@@ -32,6 +36,8 @@ class QualityMetrics:
         self.face_before: list[float] = []
         self.face_after: list[float] = []
         self.cut_frames = 0
+        self.edge_frames = 0
+        self.bottom_frames = 0
         self.lead_frames = 0          # 有選定主角的幀
         self.lead_seen_frames = 0     # 其中主角在有效人物裡
         self.lead_complete_frames = 0
@@ -52,6 +58,9 @@ class QualityMetrics:
             inside = ((pts[:, 0] >= x0) & (pts[:, 0] <= x1) & (pts[:, 1] >= y0) & (pts[:, 1] <= y1)).all()
             self.complete_frames += int(inside)
             self.cut_frames += int(any(head_cut(p, res.crop) for p in valid))
+            side, bottom = edge_tight(valid, res.crop, self.W, self.H)
+            self.edge_frames += int(side)
+            self.bottom_frames += int(bottom)
 
         self.frames += 1
         sec = self._per_s[int(res.timestamp)] if np.isfinite(res.timestamp) else [0.0, 0, 0]
@@ -89,6 +98,8 @@ class QualityMetrics:
             "zoom_p50": float(np.percentile(self.zooms, 50)) if self.zooms else None,
             "zoom_p90": float(np.percentile(self.zooms, 90)) if self.zooms else None,
             "head_cut_ratio": self.cut_frames / self.subject_frames if self.subject_frames else None,
+            "edge_tight_ratio": self.edge_frames / self.subject_frames if self.subject_frames else None,
+            "bottom_tight_ratio": self.bottom_frames / self.subject_frames if self.subject_frames else None,
             "lead_active_ratio": self.lead_frames / self.frames if self.frames else None,
             "lead_complete_ratio": (self.lead_complete_frames / self.lead_seen_frames
                                     if self.lead_seen_frames else None),
@@ -120,3 +131,27 @@ def head_cut(p: Person, crop) -> bool:
     # 頭頂估計最多到原畫面頂端：原畫面本來就切到的頭不算裁切造成的
     top = max(float(head[:, 1].min() - HEAD_TOP_PAD * (p.bbox[3] - p.bbox[1])), 0.0)
     return bool(top < y0)
+
+
+EDGE_MARGIN = 0.03        # 人物框到裁切框左右邊至少要留框寬的 3%
+BOTTOM_MARGIN = 0.02      # 腳底到裁切框下緣至少要留框高的 2%
+
+
+def edge_tight(persons: list[Person], crop, W: int, H: int) -> tuple[bool, bool]:
+    """(左右貼邊, 腳底貼邊)：只看在畫面內的人；裁切框已經貼原畫面邊的那一側不算。"""
+    x0, y0, x1, y1 = crop
+    mx, my = EDGE_MARGIN * (x1 - x0), BOTTOM_MARGIN * (y1 - y0)
+    side = bottom = False
+    for p in persons:
+        pts = p.keypoints[p.visible()]
+        if not len(pts):
+            continue
+        inside = (pts[:, 0] >= x0) & (pts[:, 0] <= x1) & (pts[:, 1] >= y0) & (pts[:, 1] <= y1)
+        if inside.mean() < 0.5:
+            continue
+        bx0, _, bx1, by1 = p.bbox
+        if (x0 > 1 and bx0 < x0 + mx) or (x1 < W - 1 and bx1 > x1 - mx):
+            side = True
+        if y1 < H - 1 and by1 > y1 - my:
+            bottom = True
+    return side, bottom
