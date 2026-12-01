@@ -191,12 +191,13 @@ Hailo options live under `hailo:` in [`configs/default.yaml`](configs/default.ya
 
 ### Director-assisted cut (offline, optional)
 
-The main demo is fully automatic and real-time. For post-production there is an offline tool: a person picks a framing preset per time segment (for example, the `sensitive` preset for a soloist who stands still), and the virtual camera blends smoothly between segments. Detection runs once on the UGen300; previews and renders replay the saved detections on the CPU, so they are not real-time and the performance numbers below do not apply. Every rendered frame is labelled "director-assisted (offline)". Details and results: [Director-assisted mode](docs/benchmarks.md#director-assisted-mode-offline-not-real-time).
+The main demo is fully automatic and real-time. For post-production there is an offline tool: a person picks a framing preset per time segment (for example, the `sensitive` preset for a soloist who stands still) or names one performer to follow, and the virtual camera blends smoothly between segments. Detection runs once on the UGen300; previews and renders replay the saved detections on the CPU, so they are not real-time and the performance numbers below do not apply. Every rendered frame is labelled "director-assisted (offline)". Details and results: [Director-assisted mode](docs/benchmarks.md#director-assisted-mode-offline-not-real-time).
 
 ```bash
 python scripts/director_cut.py detect  --input samples/clip.mp4 --backend hailo    # NPU, once
 python scripts/director_cut.py preview --input samples/clip.mp4                    # 3 presets side by side + segments.yaml template
 # edit out/director/clip/segments.yaml, e.g. segments: [{start: 14, end: 19, preset: sensitive}]
+#   or follow one performer: [{start: 14, end: 30, follow: {id: 28}}]  (ids: preview's raw column / tracks.md)
 python scripts/director_cut.py render  --input samples/clip.mp4 --segments out/director/clip/segments.yaml
 ```
 
@@ -208,10 +209,10 @@ python scripts/director_cut.py render  --input samples/clip.mp4 --segments out/d
 | Live camera input | 🟨 Implemented, not yet tested with a camera |
 | Pose estimation (PC, CPU) | ✅ Done (YOLOX + RTMPose via rtmlib / ONNX Runtime) |
 | Pose estimation (PC, CUDA) | 🟨 Code path exists, not tested (CPU-only ONNX Runtime installed) |
-| Auto-framing + smoothing | ✅ Done, checked on 4 clips |
+| Auto-framing + smoothing | ✅ Done, checked on 4 clips; group framing (≥ 4 performers: zoom ≤ 1.9x, wider side margins) on by default, checked on 2 more ([results](docs/benchmarks.md#group-framing-default-since-2026-12-01)) |
 | Face lighting restoration | 🟨 Implemented; evaluated on synthetic over-exposure only ([`docs/lighting_eval.md`](docs/lighting_eval.md): lowers face brightness error by 13–16% at gain 1.5–4 and dims blown-out highlights, but does not recover clipped detail); not yet shown on real stage footage |
 | Split-screen debug view | ✅ Done |
-| Unit tests | ✅ 160 passing (`pytest tests`; no models or GPU needed). The 2 on-device tests skip without a UGen300; a few others skip depending on installed packages (`onnx`, `hailo_platform`) |
+| Unit tests | ✅ 183 passing (`pytest tests`; no models or GPU needed). The 2 on-device tests skip without a UGen300; a few others skip depending on installed packages (`onnx`, `hailo_platform`) |
 | UGen300 (Hailo) backend | ✅ Done: precompiled YOLOv8m-pose HEF, async inference, measured on 4 clips ([`docs/ugen300.md`](docs/ugen300.md)) |
 | Optional YOLOX + RTMPose Hailo path | 🟨 Host-side code and tooling done (pre/post-processing checked against rtmlib and through ONNX emulation); HEFs not compiled, not run on the device ([`docs/hailo_port.md`](docs/hailo_port.md)) |
 | Power measurement / full-power (3 A) numbers | 🟨 Script ready, not measured yet: [`scripts/measure_power.py`](scripts/measure_power.py) measures whole-laptop battery power (`hailortcli measure-power` is not supported on the USB stick). Full-power numbers not done (all UGen300 numbers are at 1.5 A, reduced-performance mode) |
@@ -239,6 +240,7 @@ Both Stage II targets are met, even in the synchronous mode. Notes on these numb
 - **Lower bound.** The laptop's only USB-C port advertises 1.5 A, so HailoRT runs the UGen300 in reduced-performance mode. Numbers with a 3 A supply are still to come.
 - **Pose age.** In async mode the pose used for a frame is one detect cycle older: 2 source frames, about 33 ms on 60 fps footage. Adding it to the latency still leaves async well under 100 ms.
 - **Not included:** the UGen300 rows exclude video encoding (about 2.5 ms per frame in the CPU runs).
+- **Group framing** (on by default since 2026-12-01) only changes the crop geometry; a UGen300 re-run gave 60.9–68.0 FPS and 12–13 ms median latency, within run-to-run variation of the numbers above.
 - **Different pose models.** CPU uses YOLOX-m + RTMPose-m, the NPU uses YOLOv8m-pose. Framing quality (subject completeness, smoothness, zoom) is the same in async and sync mode.
 
 Test conditions, per-clip numbers and the model comparison: [`docs/benchmarks.md`](docs/benchmarks.md). On the CPU, detection is about 95% of the per-frame time; this is the part the UGen300 takes over.

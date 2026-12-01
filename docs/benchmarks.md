@@ -85,6 +85,34 @@ Model and mode comparison on clip A (first 600 frames, same settings):
 
 Raw NPU throughput (`hailortcli run2`, 1.5 A): `yolov8m_pose` 58.9 FPS / 16.5 ms hardware latency, `yolov8s_pose` 126.7 FPS / 7.8 ms. A synchronous call takes ~32 ms, mostly USB round trip and scheduling rather than compute, which is why overlapping it with CPU work (async) nearly doubles throughput.
 
+### Group framing (default since 2026-12-01)
+
+On group choreography the crop above was tight: clip C (6 dancers in a line) at 2.03x mean zoom had the outermost dancers touching the crop edge and front-row feet on the bottom edge. Group mode: when the largest number of valid performers in the framing window (0.7 s) is at least `group_min_people` (4), the zoom cap drops to `group_zoom_max` (1.9x) and the side margin grows from 0.15 to `group_pad_side` (0.25) of the group width. The lead crop (1–2 performers) never uses group mode. Only CPU-side crop geometry changes; the pose path is the same.
+
+Two new metrics, over frames with at least one valid performer, counting only performers with at least half of their visible keypoints inside the crop: **edge-tight** (a performer's keypoint box within 3% of the crop width of the left or right crop edge, ignoring a side where the crop already touches the frame border) and **foot-tight** (a box bottom within 2% of the crop height of the crop bottom). Both use the keypoint box, so hair, hands and shoes reach further out than measured.
+
+**Choosing the values.** Detections from the UGen300 were saved for clips A–D plus two unseen demo clips, then replayed on the CPU (crop only) for `group_zoom_max` ∈ {1.5, 1.7, 1.9} × `group_pad_side` ∈ {0.20, 0.25, 0.30}, plus two larger bottom margins. Values were picked on A/B/C; D and the two demo clips were held out. Every group variant brought edge-tight to 0% on all six clips; the bottom-margin variants changed nothing. The choice between variants was made from screenshot grids (raw | before | after, 6 times per clip) of C, D and A: 1.7x looked too far away on C and A, 1.9x kept the group readable. A Gemini model shown the same PNG grids (screenshots only, used as a second opinion, not a measurement) picked the same variant.
+
+| Clip | Mean zoom before → after | Edge-tight before → after |
+|---|---|---|
+| A | 2.11 → 1.71 | 3.2% → 0% |
+| B | 1.55 → 1.41 | 0.6% → 0% |
+| C | 2.03 → 1.66 | 5.9% → 0% |
+| D (held out) | 1.92 → 1.75 | 1.8% → 0% |
+| demo1 (held out) | 2.14 → 1.74 | 0.8% → 0% |
+| demo2 (held out) | 2.14 → 1.74 | 0.8% → 0% |
+
+("before" is the CPU replay with group mode off.) Re-run on the UGen300 with group mode on (async, framing + lighting, 1800 frames, same setup as above):
+
+| Run | Frames | FPS | Latency median / p95 (ms) | Detect stage median / p95 (ms) | Subject completeness | Smoothness | Mean zoom | Edge-tight | Foot-tight |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| clip A | 1800 | 61.6 | 13 / 16 | 3.1 / 4.9 | 100.0% | 0.08 | 1.71 | 0.0% | 0.0% |
+| clip B | 1800 | 60.9 | 13 / 17 | 3.3 / 5.4 | 97.4% | 0.10 | 1.41 | 0.0% | 0.0% |
+| clip C | 1800 | 68.0 | 12 / 15 | 3.9 / 6.6 | 100.0% | 0.08 | 1.65 | 0.0% | 0.0% |
+| clip D | 1800 | 62.9 | 12 / 15 | 3.1 / 5.6 | 99.6% | 0.16 | 1.75 | 0.0% | 0.0% |
+
+Throughput and latency are within run-to-run variation of the tables above (60.9–68.0 vs 61.4–65.9 FPS), as expected for a geometry-only change; the tables above and the README figures are kept from the earlier run. Limits: tuned on three clips and checked on three more; no footage with 8+ performers or strong depth yet.
+
 ### Against the targets
 
 | Metric | CPU prototype | UGen300 (1.5 A, reduced mode, async) | Stage II target |
@@ -118,6 +146,8 @@ Same setup as the Stage II tables (UGen300, async, `--pipelines full --max-frame
 | C | on | 99.4% | — | 0.0% | 0.07 | 2.03x | 2.14x | 0% |
 
 All three clips were re-run after the review fixes (time tolerance, hold timer, head-cut edges). On clip C the off and on runs are identical (same per-second zoom, lead active 0%).
+
+The table and bullets in this section were measured before group framing. Re-run with group framing on (same setup): clip B with the lead on is unchanged where it matters — lead active 15.3%, lead completeness 99.3%, head-cut 0.7% — with mean zoom 1.56x (was 1.70x) because the wide group shots are now looser; clips A and C still never activate the lead. With `sensitive`: clip B 1.81x mean zoom, lead completeness 99.7%, lead active 34.9%; clip C still falsely triggers at 16–18 s (lead active 6.7%, head-cut 1.1%, completeness 95.4%).
 
 - **Clip B, whole clip (primary result):** the lead is active 15.3% of frames, all between 18 s and 24 s, when a duo dances in the centre while four performers crouch at the sides. Mean zoom over the clip goes from 1.55x to 1.70x. The duo stays complete (99.3%). Subject completeness over all performers drops to 83.8% because the crouching side performers are left out on purpose. Head-cut rises from 0.1% to 0.8% of frames with valid performers, and smoothness from 0.11 to 0.16 (the extra zoom in and out).
 - **Clip B, featured window (defined without the feature):** a "featured" second is one where the stage has a solo or duo among side performers. Rule, applied to the pose + tracker detections alone (the same with the flag on or off): a detection is featured if it has at least 3 valid performers and only 1–2 of them stand (box height ≥ 80% of the tallest valid box); a second is featured if ≥ 90% of its detections are. This gives 14–24 s (14.0–25.0 s, 660 frames): one standing performer at 14–16 s, two at 17–24 s. 0.85 instead of 0.8 gives the same seconds; 0.75 drops 14, 20 and 21 s. Frames at 13.5–26.5 s were checked by eye and agree (soloist, then duo, then the group stands up at 25–26 s). Over the window, mean zoom goes from **1.13x to 1.54x** and the lead is active 41.8% of frames: 1.13x → 1.69x (57.5% active) over the duo seconds, unchanged 1.13x (0% active) over the solo seconds. Zoom peaks at 2.26–2.29x at 20–22 s.
@@ -157,6 +187,14 @@ Replays are deterministic: on clip B the replayed `normal` and `sensitive` per-s
 - Largest camera step per frame over the whole render: pan 0.0087 W (cap 0.028 W), zoom 0.0150 W (equal to the `max_zoom` cap), so the switches do not jump.
 - Frames at 13.9, 14.6, 16.5, 18.9, 19.6 and 21.0 s were checked by eye: wide group, soloist, soloist, duo, duo, duo.
 - Choosing the segments is manual. `sensitive` gives false triggers on group choreography (clip C, 16–18 s, see above), so it is not used automatically.
+- Re-rendered with group framing on (same segments): completeness 72.5%, lead completeness 99.6%, head-cut 1.1%, smoothness 0.18, mean zoom 1.70x, lead active 27.3%; per-second zoom 1.07x at 13–14 s, 2.14x at 16 s, 2.30x at 17–18 s, 1.94x at 19 s, 2.27–2.29x at 20–22 s. Edge-tight is 6.1%: in lead crops the side performers are cut on purpose.
+
+**Follow one performer.** A segment can name one performer instead of a preset: `{start: 14, end: 30, follow: {id: 28}}` (track id, shown on the `raw (ids)` column of the preview and listed in `tracks.md` with first/last second and mean position), or `{start: 20, end: 30, follow: {at: 21.0, x: 820, y: 540}}` (the performer whose box contains that source-frame point at that time). The crop frames only that performer with the default preset's settings. The tracker sometimes gives the same dancer a new id (occlusion, crossing). When the followed id disappears, the follower hands over to a new id whose centre is within 0.6 × the target's height and whose height is within 40%. The reference height is the largest box of the last second, because the keypoint box shrinks while someone is being hidden. Ids that have been on screen together with the target for at least 0.5 s are never taken (they are other people); a new id seen only briefly with the target is allowed (the tracker often creates the new id 0.1 s before dropping the old one). With no handover for 2 s, the segment falls back to the default preset. Every pick, handover and give-up is written to `render_report.json` (`follow_events`), so a wrong handover can be fixed by adding a segment that re-picks the performer at that time.
+
+- Clip B, follow the soloist (id 28) from 14 s to 30 s: handovers 28 → 41 at 20.0 s (after being hidden behind another dancer), 41 → 42 → 43 at 21.3–21.4 s, 43 → 49 at 26.9 s. Frames at 16, 20.5, 22, 24, 26 s were checked by eye and show the same dancer (grey-black striped shirt). The 26.9 s handover (distance 0.59 × height, just under the limit) looks right at 28 s but could not be confirmed at preview resolution.
+- Clip C, follow the centre dancer (id 0) for 0–15 s and the rightmost (id 1) for 15–30 s: one handover, 0 → 9 at 7.4 s, checked by eye. Two problems were found on the way and fixed: with the last-frame height as reference the clip B handover at 20 s was rejected; and before the 0.5 s rule, clip C handed over to the dancer behind (id 10) because the new id 9 had briefly co-existed with id 0.
+- Limit: performers in clip C are about 180 px tall in 1080p, so even at the 2.3x zoom cap the "follow" crop still contains the neighbours; it is centred on the performer rather than isolating them. Following is offline only and has been tried on these two clips.
+
 
 ## Reproduce
 
