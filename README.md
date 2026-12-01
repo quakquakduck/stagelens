@@ -189,6 +189,17 @@ To produce demo footage of the UGen300 in action in one command, run `scripts/re
 
 Hailo options live under `hailo:` in [`configs/default.yaml`](configs/default.yaml). `hailo.async_infer` is `true` by default. An optional two-stage path, `hailo.model_family: yolox_rtmpose`, runs the Stage I YOLOX + RTMPose models on the NPU instead; it needs HEFs you compile yourself with the Hailo Dataflow Compiler (see [`docs/hailo_port.md`](docs/hailo_port.md)).
 
+### Director-assisted cut (offline, optional)
+
+The main demo is fully automatic and real-time. For post-production there is an offline tool: a person picks a framing preset per time segment (for example, the `sensitive` preset for a soloist who stands still), and the virtual camera blends smoothly between segments. Detection runs once on the UGen300; previews and renders replay the saved detections on the CPU, so they are not real-time and the performance numbers below do not apply. Every rendered frame is labelled "director-assisted (offline)". Details and results: [Director-assisted mode](docs/benchmarks.md#director-assisted-mode-offline-not-real-time).
+
+```bash
+python scripts/director_cut.py detect  --input samples/clip.mp4 --backend hailo    # NPU, once
+python scripts/director_cut.py preview --input samples/clip.mp4                    # 3 presets side by side + segments.yaml template
+# edit out/director/clip/segments.yaml, e.g. segments: [{start: 14, end: 19, preset: sensitive}]
+python scripts/director_cut.py render  --input samples/clip.mp4 --segments out/director/clip/segments.yaml
+```
+
 ## Project Status
 
 | Component | Status |
@@ -200,7 +211,7 @@ Hailo options live under `hailo:` in [`configs/default.yaml`](configs/default.ya
 | Auto-framing + smoothing | ✅ Done, checked on 4 clips |
 | Face lighting restoration | 🟨 Implemented; evaluated on synthetic over-exposure only ([`docs/lighting_eval.md`](docs/lighting_eval.md): lowers face brightness error by 13–16% at gain 1.5–4 and dims blown-out highlights, but does not recover clipped detail); not yet shown on real stage footage |
 | Split-screen debug view | ✅ Done |
-| Unit tests | ✅ 128 passing (`pytest tests`; no models or GPU needed). The 2 on-device tests skip without a UGen300; a few others skip depending on installed packages (`onnx`, `hailo_platform`) |
+| Unit tests | ✅ 160 passing (`pytest tests`; no models or GPU needed). The 2 on-device tests skip without a UGen300; a few others skip depending on installed packages (`onnx`, `hailo_platform`) |
 | UGen300 (Hailo) backend | ✅ Done: precompiled YOLOv8m-pose HEF, async inference, measured on 4 clips ([`docs/ugen300.md`](docs/ugen300.md)) |
 | Optional YOLOX + RTMPose Hailo path | 🟨 Host-side code and tooling done (pre/post-processing checked against rtmlib and through ONNX emulation); HEFs not compiled, not run on the device ([`docs/hailo_port.md`](docs/hailo_port.md)) |
 | Power measurement / full-power (3 A) numbers | 🟨 Script ready, not measured yet: [`scripts/measure_power.py`](scripts/measure_power.py) measures whole-laptop battery power (`hailortcli measure-power` is not supported on the USB stick). Full-power numbers not done (all UGen300 numbers are at 1.5 A, reduced-performance mode) |
@@ -280,6 +291,7 @@ stagelens/
 ├── scripts/
 │   ├── download_models.py    # pre-fetch ONNX weights into models/ (--hailo: UGen300 HEFs)
 │   ├── benchmark.py          # per-stage timings + quality metrics → CSV / JSON / Markdown
+│   ├── director_cut.py       # director-assisted (offline) per-segment preset cut: detect / preview / render
 │   ├── prepare_hailo_onnx.py # cut YOLOX for the Hailo DFC + build calibration sets
 │   ├── hailo_compile.py      # ONNX → HEF (Hailo Dataflow Compiler, x86_64 Linux)
 │   ├── inspect_hef.py        # HEF inputs/outputs + on-device smoke test

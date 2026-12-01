@@ -136,6 +136,28 @@ All three clips were re-run after the review fixes (time tolerance, hold timer, 
 - Head-cut metric (`QualityMetrics`): the denominator is frames with at least one valid performer, not all frames. A frame counts if any performer with at least half of their visible keypoints inside the crop has a head keypoint (nose, eyes, ears) outside the crop to the left, right or bottom, or a head top (highest head keypoint − 8% of box height, clamped to the top of the source frame) above the crop. Performers mostly outside the crop are ignored; side performers half inside a lead crop do count. Lead completeness: frames with a lead whose visible keypoints are all inside the crop. Per-second zoom, lead share and frame count are in the summary JSON (`per_second`).
 - Sampled replay frames of clip B at 19.5 / 20.5 / 21.5 / 22.5 s were checked by eye: the two centre dancers were chosen, and no side performer was chosen.
 
+## Director-assisted mode (offline, not real-time)
+
+This is a separate, optional post-production tool (`scripts/director_cut.py`). **None of the real-time UGen300 numbers above apply to it.** A person picks which framing preset (`wide`, `normal`, `sensitive`) to use for each time segment, and the virtual camera blends between them.
+
+1. `detect` runs pose estimation once on the UGen300 and saves the raw detections (one record per NPU call, so the async one-frame delay is kept). Clip B, 1800 frames: 17 s, about 106 frames/s with `detect_every=2`.
+2. `preview` replays the saved detections on the CPU through all three presets, then writes a side-by-side video, a per-second zoom/lead timeline, and a `segments.yaml` template. Suggested segments in the template are commented out, so nothing is applied until a person picks it.
+3. `render --segments segments.yaml` writes the final video. All presets run on every frame, so a preset that is switched in already has its lead selection warmed up. At a switch the target is linearly blended over `transition_s` (0.5 s), and one `VirtualCamera` follows it with its normal speed and acceleration caps. Every frame carries a fixed "director-assisted (offline)" label.
+
+Replays are deterministic: on clip B the replayed `normal` and `sensitive` per-second zoom match the live UGen300 runs in the section above (e.g. sensitive 2.19x at 16 s and 2.30x at 17 s; normal 2.26–2.29x at 20–22 s), and the whole-clip summaries match too (wide 1.55x / head-cut 0.1%; normal 1.70x / 83.8% / 0.8% / lead 15.3%; sensitive 1.93x / 64.4% / 0.7% / lead 34.9%).
+
+**Clip B, `default: normal` plus `{start: 14, end: 19, preset: sensitive}`** (1800 frames, lighting on):
+
+| Run | Subject completeness | Lead completeness | Head-cut | Smoothness | Mean zoom | Lead active |
+|---|---:|---:|---:|---:|---:|---:|
+| normal only (automatic) | 83.8% | 99.3% | 0.8% | 0.16 | 1.70x | 15.3% |
+| director cut | 71.8% | 99.6% | 1.3% | 0.19 | 1.83x | 27.3% |
+
+- Per-second zoom: 1.13x at 14 s, 1.19x at 15 s, 2.19x at 16 s, 2.30x at 17–18 s, then 2.01x at 19 s (switch back to `normal`, whose lead is only just turning on) and 2.27–2.29x at 20–22 s.
+- Largest camera step per frame over the whole render: pan 0.0087 W (cap 0.028 W), zoom 0.0150 W (equal to the `max_zoom` cap), so the switches do not jump.
+- Frames at 13.9, 14.6, 16.5, 18.9, 19.6 and 21.0 s were checked by eye: wide group, soloist, soloist, duo, duo, duo.
+- Choosing the segments is manual. `sensitive` gives false triggers on group choreography (clip C, 16–18 s, see above), so it is not used automatically.
+
 ## Reproduce
 
 ```bash
