@@ -223,12 +223,20 @@ __marimo__/
 models/
 out/
 *.mp4
-# 範例影片來自下載的表演影片（有授權疑慮、檔案大），不入庫；說明見 samples/README.md
+*.mov
+*.MOV
+# 範例影片是我們自己活動的錄影（檔案大、含可辨識人臉），不入庫；說明見 samples/README.md
 samples/*.mp4
+samples/*.mov
+samples/*.MOV
 
 conversation_2026-10-08.md
 stagelens/IMPLEMENTATION_GUIDE.md
 IMPLEMENTATION_GUIDE.md
 
-# Contains identifiable faces from downloaded footage; never commit
+# Contains identifiable faces from our own performance footage; never commit
 assets/figures/lighting_synthetic.png
+
+# macOS / local setup logs
+.DS_Store
+setup_log.txt

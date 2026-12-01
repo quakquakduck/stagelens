@@ -1,6 +1,6 @@
 # Sample footage
 
-This folder holds the input clips used for the results in `docs/benchmarks.md`. The video files are **not committed** (see `.gitignore`): they are cut from a downloaded stage-performance video, are large, and their licence and performers' consent must be confirmed before public redistribution.
+This folder holds the input clips used for the results in `docs/benchmarks.md`. The video files are **not committed** (see `.gitignore`): they are large, and they are cut from a recording of a performance at an event our own team organised and filmed, so performers' consent and the rights to the performance music are confirmed with the performers before any public redistribution of the footage.
 
 To run StageLens, put any fixed-camera stage video here (or pass any path to `--input`):
 

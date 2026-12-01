@@ -341,7 +341,7 @@ stagelens/
 - **Restoration, not alteration.** Lighting restoration only compensates for camera exposure limits. StageLens does not change faces, bodies or performances.
 - **Consent.** Users of StageLens should follow the recording policies of their venue and obtain consent from performers (or guardians of minors). This repository does not include performance footage.
 - **Local by default.** StageLens processes video on-device and does not upload footage anywhere.
-- **About the demo footage.** The clips behind the published numbers and the demo video were cut from a downloaded performance video. Its licence and the performers' consent must be confirmed before the footage or its music is redistributed; replace it with footage and music you have rights to for any public release.
+- **About the demo footage.** The clips behind the published numbers and the demo video were cut from a recording of a performance at an event our own team organised and filmed; it is not third-party footage. Performers' consent and the rights to the performance music are confirmed with the performers before the footage or its audio is published; if you reuse this project, use footage and music you have rights to.
 
 ## Team
 

@@ -74,7 +74,7 @@ g ≤ 1.5. "Same" in the better/same/worse column means the restorer left the fa
 Re-detection at g = 3: original 30/30, degraded 29/30, restored 29/30.
 
 The comparison figure (original, degraded g = 3, restored, |restored − degraded| × 4 for two faces) is
-not included in this repository: it is cropped from downloaded performance footage and shows
+not included in this repository: it is cropped from our own performance footage and shows
 identifiable faces, so we do not publish it. Generate it locally with the command under
 [Reproduce](#reproduce).
 
