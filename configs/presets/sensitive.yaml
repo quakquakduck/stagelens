@@ -1,0 +1,6 @@
+# 導播預設版本 sensitive（敏感）：動作門檻降低 + 姿態線索（只有 1–2 人站著時選站著的人）。
+# 群舞中有人蹲下時可能誤觸發，只建議套用在人工挑選的段落（director-assisted，離線）。
+framing:
+  lead_enabled: true
+  lead_posture: true
+  lead_ratio_on: 1.3

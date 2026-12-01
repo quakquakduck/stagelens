@@ -326,3 +326,88 @@ def test_quality_metrics_lead_complete_with_side_performer_cut(framing_cfg):
     assert [(d["s"], d["n"], d["lead"]) for d in m.per_second()] == [(0, 4, 1.0), (1, 2, 0.0)]
     m.update(FrameResult(6, float("nan"), [lead], crop=crop))        # 非有限時間戳：不進每秒統計
     assert sum(d["n"] for d in m.per_second()) == 6
+
+
+# ---------- 姿態線索（敏感版，lead_posture） ----------
+
+def posture_stage(k: int, soloist_h: float = 400.0, side_h: float = 200.0, side_amp: float = 40.0):
+    """獨舞者 track 1 站著幾乎不動（高 soloist_h），三個陪襯者蹲著（高 side_h）且左右擺動。"""
+    s = wave(k)
+    floor = 900.0
+    return [make_person(300 + s * side_amp, floor - side_h, side_h, track_id=0),
+            make_person(960, floor - soloist_h, soloist_h, track_id=1),
+            make_person(1300 - s * side_amp, floor - side_h, side_h, track_id=2),
+            make_person(1650 + s * side_amp, floor - side_h, side_h, track_id=3)]
+
+
+def run_posture(planner, frames, start=0, **kw):
+    for k in range(start, start + frames):
+        planner.update(posture_stage(k, **kw))
+
+
+@pytest.fixture
+def sensitive_cfg(framing_cfg):
+    return dataclasses.replace(framing_cfg, lead_enabled=True, lead_posture=True, lead_ratio_on=1.3)
+
+
+def test_still_soloist_not_caught_without_posture(lead_cfg):
+    planner = TargetPlanner(W, H, FPS, lead_cfg)
+    run_posture(planner, 3 * FPS)
+    assert planner.lead_ids == ()                         # 原本的限制：只看動作抓不到
+
+
+def test_still_soloist_caught_with_posture(sensitive_cfg):
+    planner = TargetPlanner(W, H, FPS, sensitive_cfg)
+    run_posture(planner, int(0.5 * FPS))
+    assert planner.lead_ids == ()                         # 還沒滿 lead_on_s
+    run_posture(planner, 2 * FPS, start=int(0.5 * FPS))
+    assert planner.lead_ids == (1,)
+
+
+def test_posture_lead_held_while_still_standing(sensitive_cfg):
+    planner = TargetPlanner(W, H, FPS, sensitive_cfg)
+    run_posture(planner, 8 * FPS)                         # 遠超過 min_hold + off_s，仍站著 → 不退出
+    assert planner.lead_ids == (1,)
+
+
+def test_posture_lead_exits_when_group_stands(sensitive_cfg):
+    planner = TargetPlanner(W, H, FPS, sensitive_cfg)
+    run_posture(planner, 3 * FPS)
+    assert planner.lead_ids == (1,)
+    run_posture(planner, 5 * FPS, start=3 * FPS, side_h=400.0)   # 全員站起來
+    assert planner.lead_ids == ()
+
+
+def test_posture_needs_three_people(sensitive_cfg):
+    planner = TargetPlanner(W, H, FPS, sensitive_cfg)
+    for k in range(3 * FPS):
+        planner.update(posture_stage(k)[:2])              # 只有兩個人：一站一蹲
+    assert planner.lead.standing == ()
+
+
+def test_posture_ignored_when_all_stand(sensitive_cfg):
+    planner = TargetPlanner(W, H, FPS, sensitive_cfg)
+    run_posture(planner, 3 * FPS, side_h=400.0, side_amp=0.0)
+    assert planner.lead_ids == ()
+
+
+def test_posture_off_matches_original(lead_cfg):
+    """lead_posture=False（預設）時，加了新欄位的設定與原本逐幀相同。"""
+    a = TargetPlanner(W, H, FPS, lead_cfg)
+    b = TargetPlanner(W, H, FPS, dataclasses.replace(lead_cfg, lead_posture=False, lead_stand_ratio=0.5))
+    for k in range(4 * FPS):
+        frame = posture_stage(k) if k < 2 * FPS else stage(k)
+        ta, tb = a.update(frame), b.update(frame)
+        assert np.array_equal(ta, tb) and a.lead_ids == b.lead_ids
+
+
+def test_presets_load():
+    for name in ("wide", "normal", "sensitive"):
+        cfg = load_config(["--config", f"configs/presets/{name}.yaml"])
+        assert cfg.framing.lead_enabled == (name != "wide")
+        assert cfg.framing.lead_posture == (name == "sensitive")
+
+
+def test_stand_ratio_validated():
+    with pytest.raises(SystemExit, match="lead_stand_ratio"):
+        load_config(["--set", "framing.lead_stand_ratio=1.5"])

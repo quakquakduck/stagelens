@@ -76,6 +76,8 @@ framing:
   lead_off_s: 1.5
   lead_min_hold_s: 2.0  # 成為主角後至少維持幾秒才可退出
   lead_max_group: 2     # 最多幾個主角（雙人舞）；超過就框全體
+  lead_posture: false   # 敏感版：≥3 人中只有 1–2 人站著（其他人蹲 / 跪）時，站著的人也算主角
+  lead_stand_ratio: 0.8 # 框高 ≥ 最高框 × 此值 = 站著
 
 lighting:
   enabled: true

@@ -98,6 +98,8 @@ class FramingConfig:
     lead_off_s: float = 1.5
     lead_min_hold_s: float = 2.0
     lead_max_group: int = 2
+    lead_posture: bool = False      # 敏感版：只有 1–2 人站著、其他人蹲著時，站著的人也算主角
+    lead_stand_ratio: float = 0.8   # 框高 ≥ 最高框 × 此值 = 站著
 
 
 @dataclass
@@ -325,3 +327,5 @@ def _finalize(cfg: Config) -> None:
     if int(f.lead_max_group) < 1:
         raise ValueError(f"framing.lead_max_group must be >= 1, got {f.lead_max_group}")
     f.lead_max_group = int(f.lead_max_group)
+    if not 0 < f.lead_stand_ratio <= 1:
+        raise ValueError(f"framing.lead_stand_ratio must be in (0, 1], got {f.lead_stand_ratio}")

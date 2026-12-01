@@ -1,0 +1,4 @@
+# 導播預設版本 wide：不選主角，框全體（= 預設行為）。
+# 用法：python scripts/benchmark.py --config configs/presets/wide.yaml ...
+framing:
+  lead_enabled: false

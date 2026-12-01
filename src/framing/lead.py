@@ -14,6 +14,10 @@
   框全體的期間主角的「已當秒數」歸零：min_hold 只算真的被框的時間。
 - 時間是累加 dt 得到的，比較秒數門檻時留 EPS 容差（30 次 1/30 相加 = 0.99999…）。
 - 非有限值（NaN / inf）的關鍵點不參與位移；能量樣本非有限時丟掉，不會汙染別人的中位數。
+- 姿態線索（lead_posture，預設關；「敏感版」用）：有效人物 ≥ 3 且只有 1 ～ lead_max_group 人「站著」
+  （框高 ≥ 最高框 × lead_stand_ratio）時，站著的人也算條件成立，不需要動得比別人多。
+  補的是「獨舞者站著幾乎不動、陪襯者蹲著在動」的情況。退出時兩個條件都不成立才開始計時。
+  關閉時程式路徑與原本完全相同。
 """
 from __future__ import annotations
 
@@ -37,6 +41,22 @@ class LeadSelector:
         self._on: dict[int, float] = {}       # 非主角：條件成立累積秒數
         self._lead: dict[int, list[float]] = {}   # 主角：[已當秒數, 條件不成立累積秒數]
         self.lead_ids: tuple[int, ...] = ()
+        self.standing: tuple[int, ...] = ()   # 姿態線索成立的人（lead_posture 關閉時永遠為空）
+
+    # ---------- 姿態線索 ----------
+    def _posture(self, persons: list[Person]) -> tuple[int, ...]:
+        c = self.cfg
+        if not getattr(c, "lead_posture", False):
+            return ()
+        ps = [p for p in persons if p.track_id >= 0]
+        if len(ps) < 3:
+            return ()
+        h = {p.track_id: float(p.bbox[3] - p.bbox[1]) for p in ps}
+        if not all(np.isfinite(v) for v in h.values()):
+            return ()
+        top = max(h.values())
+        stand = tuple(sorted(t for t, v in h.items() if v >= c.lead_stand_ratio * top))
+        return stand if len(stand) <= c.lead_max_group else ()
 
     # ---------- 動作能量 ----------
     def _update_energy(self, persons: list[Person], dt: float) -> None:
@@ -85,8 +105,10 @@ class LeadSelector:
             self._on.clear()
             self._lead.clear()
             self.ratio = {}
+            self.standing = ()
             self.lead_ids = ()
             return self.lead_ids
+        self.standing = self._posture(persons)
 
         e = {t: self.energy.get(t, 0.0) for t in ids}
         self.ratio = {t: e[t] / (float(np.median([e[o] for o in ids if o != t])) + c.lead_min_energy)
@@ -98,11 +120,12 @@ class LeadSelector:
             if t not in e:
                 del self._on[t]
         for t in ids:
-            hot = self.ratio[t] >= c.lead_ratio_on and e[t] >= c.lead_min_energy
+            posed = t in self.standing
+            hot = (self.ratio[t] >= c.lead_ratio_on and e[t] >= c.lead_min_energy) or posed
             if t in self._lead:
                 st = self._lead[t]
                 st[0] += dt
-                st[1] = st[1] + dt if self.ratio[t] < c.lead_ratio_off else 0.0
+                st[1] = st[1] + dt if (self.ratio[t] < c.lead_ratio_off and not posed) else 0.0
                 if st[1] >= c.lead_off_s - EPS and st[0] >= c.lead_min_hold_s - EPS:
                     del self._lead[t]
             else:

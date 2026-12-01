@@ -1,0 +1,4 @@
+# 導播預設版本 normal（不敏感）：主角選擇開，只看動作量（docs/benchmarks.md 的校準參數）。
+framing:
+  lead_enabled: true
+  lead_posture: false
