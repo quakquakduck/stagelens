@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import numpy as np
 
+from .target import full_crop_w
+
 
 class VirtualCamera:
     def __init__(self, W: int, H: int, cfg):
         self.W, self.H, self.cfg = W, H, cfg
+        self.cw_max = full_crop_w(W, H, cfg.aspect)   # 1x：最大的合比例裁切寬度
         self.reset()
 
     def reset(self) -> None:
@@ -30,7 +33,10 @@ class VirtualCamera:
             if self.lost < c.hold_frames:
                 target = self.state.copy()
             else:
-                target = np.array([self.W / 2, self.H / 2, self.W], dtype=np.float64)
+                # 拉回全景；直式輸出時全景是一條直條，停在目前位置附近而不是跳回中間
+                cw = self.cw_max
+                cx = float(np.clip(self.state[0], cw / 2, self.W - cw / 2)) if cw < self.W else self.W / 2
+                target = np.array([cx, self.H / 2, cw], dtype=np.float64)
         else:
             self.lost = 0
             target = np.asarray(target, dtype=np.float64)
@@ -57,7 +63,7 @@ class VirtualCamera:
 
     def _clamp(self) -> None:
         c = self.cfg
-        cw = np.clip(self.state[2], self.W / c.zoom_max, min(self.W, self.H * c.aspect))
+        cw = np.clip(self.state[2], self.cw_max / c.zoom_max, self.cw_max)
         ch = cw / c.aspect
         self.state[2] = cw
         self.state[0] = np.clip(self.state[0], cw / 2, self.W - cw / 2)
@@ -70,4 +76,4 @@ class VirtualCamera:
 
     @property
     def zoom(self) -> float:
-        return self.W / self.state[2]
+        return self.cw_max / self.state[2]

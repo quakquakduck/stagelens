@@ -28,9 +28,21 @@ def raw_box(persons: list[Person], W: int, H: int, cfg) -> tuple[np.ndarray, boo
     return box, full, len(valid)
 
 
+def full_crop_w(W: int, H: int, aspect: float) -> float:
+    """原畫面內放得下、符合輸出比例的最大裁切寬度（「全景」）。
+
+    輸出比例跟原畫面相同時就是 W；橫式原片輸出直式（9:16）時是全高的直條 H × aspect。
+    放大倍率都以這個寬度為 1x 計算。
+    """
+    return float(min(W, H * aspect))
+
+
 def pad_box(box: np.ndarray, full: bool, W: int, H: int, cfg, pad_side: float | None = None) -> np.ndarray:
     if full:
-        return np.array([0.0, 0.0, W, H])
+        # 全景：最大的合比例裁切框，以人群中心為準（比例同原畫面時就是整張畫面）
+        cw = full_crop_w(W, H, cfg.aspect)
+        cx = float(np.clip((box[0] + box[2]) / 2, cw / 2, W - cw / 2))
+        return np.array([cx - cw / 2, 0.0, cx + cw / 2, float(H)])
     x0, y0, x1, y1 = box
     w, h = x1 - x0, y1 - y0
     side = cfg.pad_side if pad_side is None else pad_side
@@ -50,7 +62,8 @@ def box_to_target(box: np.ndarray, W: int, H: int, cfg, zoom_max: float | None =
     x0, y0, x1, y1 = box
     crop_w = max(x1 - x0, (y1 - y0) * cfg.aspect)
     zmax = cfg.zoom_max if zoom_max is None else zoom_max
-    crop_w = float(np.clip(crop_w, W / zmax, min(W, H * cfg.aspect)))
+    cw_max = full_crop_w(W, H, cfg.aspect)
+    crop_w = float(np.clip(crop_w, cw_max / zmax, cw_max))
     return np.array([(x0 + x1) / 2, (y0 + y1) / 2, crop_w])
 
 

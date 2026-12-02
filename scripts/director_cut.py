@@ -19,6 +19,7 @@ segments.yaml 只寫要改的段落，其他時間用 default：
       - {start: 30.0, end: 40.0, follow: {at: 31.0, x: 820, y: 540}}  # 31 s 時框住原畫面 (820, 540) 的人
 追焦對象消失時會接手附近新出現的人；接錯了就在那個秒數補一段 follow 重新指定（看 render_report.json 的 follow_events）。
 看完成品覺得哪段不好，只要改這個檔再跑一次 render（不用重跑 detect）。
+直式（9:16，每位舞者一支短影片）：render 加 --output-size 1080x1920；--review 另存左原片 / 右輸出的對照影片。
 所有 main.py 的參數（--config、--set、--detect-every ...）都可以使用。
 """
 from __future__ import annotations
@@ -40,7 +41,7 @@ from src.detection import make_backend  # noqa: E402
 from src.detection.replay import RecordingBackend, ReplayBackend, load_detections, save_detections  # noqa: E402
 from src.framing.director import DirectorPlan, MultiPresetPlanner, load_segments  # noqa: E402
 from src.output import make_writer  # noqa: E402
-from src.overlay.draw import draw_label  # noqa: E402
+from src.overlay.draw import CROP_COLOR, draw_label, draw_persons, draw_rect, fit_into  # noqa: E402
 from src.pipeline import Pipeline  # noqa: E402
 from src.utils.metrics import QualityMetrics  # noqa: E402
 
@@ -130,6 +131,9 @@ def cmd_preview(args, cfg) -> int:
 
     cell = (args.cell_width, round(args.cell_width * src.height / src.width / 2) * 2)
     scale = cell[0] / src.width
+    # 預覽格子跟原畫面同比例（為了標 id 好對照）；直式輸出時預覽仍用原比例，避免畫面被拉伸
+    for fc in pcfgs.values():
+        fc.aspect = cell[0] / cell[1]
     tracks: dict[int, dict] = {}
     pipes, metrics = {}, {}
     for name in columns:
@@ -141,6 +145,8 @@ def cmd_preview(args, cfg) -> int:
             planner = MultiPresetPlanner(src.width, src.height, src.fps, pcfgs, plan)
         else:
             c.framing = pcfgs[name]
+        c.framing = copy.deepcopy(c.framing)
+        c.framing.aspect = cell[0] / cell[1]
         pipes[name] = Pipeline(c, src.width, src.height, src.fps, backend=ReplayBackend(records), planner=planner)
         metrics[name] = QualityMetrics(src.width, src.height, c.framing)
 
@@ -280,8 +286,13 @@ def cmd_render(args, cfg) -> int:
     video = cfg.output or str(out / "director.mp4")
     Path(video).parent.mkdir(parents=True, exist_ok=True)
     writer = make_writer(video, cfg.output_size, src.fps, src.path, cfg.encoder)
+    review = None
+    if args.review:
+        rpath_v = str(Path(video).with_name(Path(video).stem + "_review.mp4"))
+        review = make_writer(rpath_v, REVIEW_SIZE, src.fps, None, cfg.encoder)
     total = frame_limit(src, cfg)
     prev, max_pan, max_dzoom = None, 0.0, 0.0
+    crop_ws = []
     switches = []
     last_preset = None
     try:
@@ -296,11 +307,13 @@ def cmd_render(args, cfg) -> int:
                 max_pan = max(max_pan, float(np.hypot(*(st[:2] - prev[:2])) / src.width))
                 max_dzoom = max(max_dzoom, float(abs(st[2] - prev[2]) / src.width))
             prev = st
+            crop_ws.append(float(st[2]))
             if planner.active_preset != last_preset:
                 switches.append({"t": round(t, 3), "preset": planner.active_preset})
                 last_preset = planner.active_preset
             # 固定標示，不能關：讓觀眾知道這段不是全自動即時輸出
-            fs = max(0.5, view.shape[0] / 1080 * 0.7)
+            # 字級以短邊為準：直式 1080x1920 跟橫式 1920x1080 一樣大
+            fs = max(0.5, min(view.shape[:2]) / 1080 * 0.7)
             draw_label(view, WATERMARK, (view.shape[1] - int(330 * fs / 0.7), view.shape[0] - int(16 * fs)),
                        font_scale=fs)
             if args.show_preset:
@@ -308,11 +321,15 @@ def cmd_render(args, cfg) -> int:
                 if src_label.startswith("follow:") and planner.lead_ids:
                     src_label = f"follow id {planner.lead_ids[0]}"
                 draw_label(view, f"{src_label}  blend {planner.blend:.2f}",
-                           (int(12 * fs), view.shape[0] - int(16 * fs)), font_scale=fs)
+                           (int(12 * fs), view.shape[0] - int(56 * fs)), font_scale=fs)
             writer.write(view)
+            if review is not None:
+                review.write(review_frame(frame, view, res, planner.lead_ids, t))
     finally:
         src.release()
         writer.close()
+        if review is not None:
+            review.close()
         pipe.close()
 
     fc = cfg.framing
@@ -320,6 +337,12 @@ def cmd_render(args, cfg) -> int:
               "follow_events": planner.follow_events(),
               "max_pan_per_frame_w": max_pan, "max_zoom_step_per_frame_w": max_dzoom,
               "camera_caps_w": {"max_pan_xy": float(np.hypot(fc.max_pan, fc.max_pan)), "max_zoom": fc.max_zoom},
+              # 畫質代價：輸出 1 像素對應幾個原畫面像素的倒數（> 1 = 放大，越大越糊）
+              "output_size": list(cfg.output_size),
+              "crop_w_px": {q: float(np.percentile(crop_ws, p)) for q, p in (("p10", 10), ("p50", 50), ("p90", 90))}
+              if crop_ws else None,
+              "upscale": {q: float(cfg.output_size[0] / np.percentile(crop_ws, p)) for q, p in (("p50", 50), ("max", 0))}
+              if crop_ws else None,
               "quality": metrics.summary(), "per_second": metrics.per_second()}
     rpath = out / "render_report.json"
     rpath.write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -330,6 +353,32 @@ def cmd_render(args, cfg) -> int:
     print(f"max pan/frame {max_pan:.4f} W (cap {report['camera_caps_w']['max_pan_xy']:.4f}), "
           f"max zoom step {max_dzoom:.4f} W (cap {fc.max_zoom:.4f})")
     return 0
+
+
+REVIEW_SIZE = (1920, 1080)
+
+
+def review_frame(frame, out, res, follow_ids, t: float) -> np.ndarray:
+    """對照畫面（1920x1080）：左 = 原畫面 + 所有人物框 + 裁切框（綠）+ 追焦對象（黃粗框），右 = 輸出。
+
+    直式輸出時右邊是全高的直條，左邊放原畫面；橫式輸出時左右各半。
+    """
+    W, H = REVIEW_SIZE
+    oh, ow = out.shape[:2]
+    rw = min(W // 2, max(2, round(H * ow / oh / 2) * 2))
+    lw = W - rw
+    left, s, off = fit_into(frame, lw, H)
+    draw_persons(left, res.persons, s, off)
+    if res.crop is not None:
+        draw_rect(left, res.crop, CROP_COLOR, 3, scale=s, offset=off)
+    for p in res.persons:
+        if p.track_id in (follow_ids or ()):
+            draw_rect(left, p.bbox, (0, 255, 255), 5, scale=s, offset=off)
+            draw_label(left, f"follow {p.track_id}", (p.bbox[0] * s + off[0], max(20, p.bbox[1] * s + off[1] - 8)),
+                       (0, 255, 255), 0.7)
+    draw_label(left, f"{t:6.1f} s", (12, H - 16), font_scale=0.8)
+    right, _, _ = fit_into(out, rw, H)
+    return np.hstack([left, right])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -345,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--cell-width", type=int, default=480, help="preview: width of each column")
     ap.add_argument("--overwrite-template", action="store_true", help="preview: regenerate segments.yaml")
     ap.add_argument("--show-preset", action="store_true", help="render: also print the active preset")
+    ap.add_argument("--review", action="store_true",
+                    help="render: also write <output>_review.mp4 (raw + boxes left, output right, 1920x1080)")
     args = ap.parse_args(argv)
     cfg = config_from_args(args)
     cfg.show = False

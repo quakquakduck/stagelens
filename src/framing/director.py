@@ -4,6 +4,7 @@ segments.yaml 範例（只寫要改的段落，其餘用 default）：
 
     default: normal
     transition_s: 0.5
+    follow_color: true        # 追焦接手時比對衣服顏色（預設開；false = 只看位置與身高）
     segments:
       - {start: 13.5, end: 17.0, preset: sensitive}
       - {start: 20.0, end: 30.0, follow: {id: 3}}                    # 只追焦 3 號
@@ -24,15 +25,21 @@ import numpy as np
 import yaml
 
 from ..datatypes import Person
+from .appearance import hist_dist, torso_hist
 from .target import TargetPlanner, valid_persons
 
-_PLAN_KEYS = {"default", "transition_s", "segments"}
+_PLAN_KEYS = {"default", "transition_s", "segments", "follow_color"}
 _SEGMENT_KEYS = {"start", "end", "preset", "follow"}
 FOLLOW_LOST_S = 2.0         # 追焦對象消失超過這麼久還接不上 → 該段剩下的時間退回 default 版本
 FOLLOW_MAX_DIST = 0.6       # 接手：新人中心距離 < 此值 × 原本身高
-FOLLOW_MAX_DH = 0.4
+FOLLOW_MAX_DH = 0.4         # 接手：框高差 < 40%
 FOLLOW_KNOWN_S = 0.5        # 跟追焦對象同框超過這麼久的人，才算「另一個人」不能接手
-                            # （追蹤器換號時新號常比舊號早 0.1 s 出現，同框很短的是同一個人）         # 接手：框高差 < 40%
+                            # （追蹤器換號時新號常比舊號早 0.1 s 出現，同框很短的是同一個人）
+# 顏色線索（follow_color: true）
+FOLLOW_MAX_COLOR = 0.45     # 接手：軀幹色彩直方圖 Bhattacharyya 距離要小於此值
+FOLLOW_COLOR_W = 1.0        # 接手排序：距離 / 身高 + 此權重 × 顏色距離
+FOLLOW_COLOR_UPDATE = 0.3   # 鎖定中的人顏色距離小於此值才更新參考色（避免被短暫遮擋的人污染）
+FOLLOW_RELAX_S = 1.0        # 等這麼久還沒有顏色相符的人 → 退回只看位置接手（例如整個舞台換燈光顏色）
 
 
 @dataclass(frozen=True)
@@ -57,6 +64,7 @@ class DirectorPlan:
     default: str
     transition_s: float
     segments: list[Segment] = field(default_factory=list)
+    follow_color: bool = True
 
     def segment_at(self, t: float) -> tuple[int, Segment] | None:
         """時間 t 落在哪一段（段落涵蓋 [start, end)）；不在任何段落時回傳 None。"""
@@ -96,6 +104,10 @@ def parse_segments(data: dict, presets) -> DirectorPlan:
     if transition_s < 0:
         raise ValueError(f"transition_s must be >= 0, got {transition_s}")
 
+    follow_color = data.get("follow_color", True)
+    if not isinstance(follow_color, bool):
+        raise ValueError(f"follow_color must be true or false, got {follow_color!r}")
+
     raw = data.get("segments") or []
     if not isinstance(raw, list):
         raise ValueError("segments must be a list")
@@ -124,7 +136,7 @@ def parse_segments(data: dict, presets) -> DirectorPlan:
     for (ia, a), (ib, b) in zip(segs, segs[1:]):
         if b.start < a.end:                     # 頭尾相接（end == start）可以
             raise ValueError(f"segment {ib} ({b.start}–{b.end}) overlaps segment {ia} ({a.start}–{a.end})")
-    return DirectorPlan(default, transition_s, [s for _, s in segs])
+    return DirectorPlan(default, transition_s, [s for _, s in segs], follow_color)
 
 
 def _parse_follow(f, i: int, start: float, end: float) -> Follow:
@@ -161,8 +173,11 @@ class FollowTracker:
     events 記錄每次鎖定 / 接手 / 放棄，寫進 render_report.json，跟錯人時看這裡決定在哪補一行重新指定。
     """
 
-    def __init__(self, follow: Follow, H: int, fps: float, cfg):
+    def __init__(self, follow: Follow, H: int, fps: float, cfg, use_color: bool = False):
         self.spec, self.H, self.fps, self.cfg = follow, H, fps, cfg
+        self.use_color = use_color
+        self.frame: np.ndarray | None = None       # 這一幀的原畫面（顏色線索用；由 MultiPresetPlanner 設定）
+        self.ref: np.ndarray | None = None         # 追焦對象的參考軀幹色彩直方圖
         self.id: int | None = follow.id
         self.last: Person | None = None
         self.last_seen: float | None = None
@@ -183,7 +198,9 @@ class FollowTracker:
                 return None
             self.id = self._pick(valid, t)
         cur = next((p for p in valid if p.track_id == self.id), None)
-        if cur is None and self.last is not None:
+        if cur is not None:
+            self._observe(cur)
+        elif self.last is not None:
             cur = self._handover(valid, t)
         if cur is not None:
             self.last, self.last_seen = cur, t
@@ -213,25 +230,62 @@ class FollowTracker:
         self.events.append({"t": round(t, 3), "event": "pick", "id": best.track_id, "point": [float(x), float(y)]})
         return best.track_id
 
+    def _hist(self, p: Person) -> np.ndarray | None:
+        if not self.use_color or self.frame is None:
+            return None
+        return torso_hist(self.frame, p)
+
+    def _observe(self, p: Person) -> None:
+        """鎖定中的人：建立 / 緩慢更新參考色（燈光漸變時跟著變）。"""
+        h = self._hist(p)
+        if h is None:
+            return
+        if self.ref is None:
+            self.ref = h
+        elif hist_dist(h, self.ref) < FOLLOW_COLOR_UPDATE:
+            r = 0.9 * self.ref + 0.1 * h
+            self.ref = r / r.sum()
+
     def _handover(self, valid: list[Person], t: float) -> Person | None:
         lb = self.last.bbox
         # 參考身高取最近 1 s 的最大框高：人被擋住前最後幾幀的關鍵點框會縮小（實測 clip B 270 → 183 px），
         # 用最後一幀當基準會把距離和身高門檻一起縮小、接不上重新出現的人。
         lc = np.array([(lb[0] + lb[2]) / 2, (lb[1] + lb[3]) / 2])
         lh = max(h for _, h in self.heights)
-        best, best_d = None, None
+        cands = []                                  # (人, 中心距離 / 參考身高)
         for p in valid:
             seen = self.others.get(p.track_id)
             if seen is not None and seen[1] - seen[0] >= FOLLOW_KNOWN_S:
                 continue
             c, h = np.array([(p.bbox[0] + p.bbox[2]) / 2, (p.bbox[1] + p.bbox[3]) / 2]), p.bbox[3] - p.bbox[1]
             d = float(np.hypot(*(c - lc)))
-            if d < FOLLOW_MAX_DIST * lh and abs(h - lh) < FOLLOW_MAX_DH * lh and (best_d is None or d < best_d):
-                best, best_d = p, d
-        if best is None:
+            if d < FOLLOW_MAX_DIST * lh and abs(h - lh) < FOLLOW_MAX_DH * lh:
+                cands.append((p, d / lh))
+        if not cands:
             return None
-        self.events.append({"t": round(t, 3), "event": "handover", "from": self.id, "to": best.track_id,
-                            "dist_h": round(float(best_d / lh), 3)})
+        event = {"t": round(t, 3), "event": "handover", "from": self.id}
+        if self.ref is None or self.frame is None:          # 沒有顏色線索：原本的「最近的人」
+            best, dn = min(cands, key=lambda c: c[1])
+        else:
+            scored = []
+            for p, dn in cands:
+                h = self._hist(p)
+                dc = hist_dist(h, self.ref) if h is not None else None
+                scored.append((p, dn, dc, h))
+            ok = [c for c in scored if c[2] is not None and c[2] < FOLLOW_MAX_COLOR]
+            if ok:
+                best, dn, dc, _ = min(ok, key=lambda c: c[1] + FOLLOW_COLOR_W * c[2])
+                event["color"] = round(dc, 3)
+            elif t - self.last_seen >= FOLLOW_RELAX_S:
+                # 一直等不到顏色相符的人（燈光整體變色、背對鏡頭…）：退回只看位置，並以新的人重建參考色
+                best, dn, dc, h = min(scored, key=lambda c: c[1])
+                event["color"] = None if dc is None else round(dc, 3)
+                event["relaxed"] = True
+                self.ref = h
+            else:
+                return None                                  # 附近的人顏色都不像：先停住鏡頭等
+        event.update(to=best.track_id, dist_h=round(float(dn), 3))
+        self.events.append(event)
         self.id = best.track_id
         return best
 
@@ -267,8 +321,10 @@ class MultiPresetPlanner:
         if hit is not None and hit[1].follow is not None:
             i, seg = hit
             if i not in self.follows:
-                self.follows[i] = FollowTracker(seg.follow, self.H, self.fps, self.follow_cfg)
+                self.follows[i] = FollowTracker(seg.follow, self.H, self.fps, self.follow_cfg,
+                                                use_color=self.plan.follow_color)
                 self.follow_planners[i] = TargetPlanner(self.W, self.H, self.fps, self.follow_cfg)
+            self.follows[i].frame = self.frame
             who = self.follows[i].update(persons, t, fresh)
             if who is not None:
                 key = f"follow:{i}"
@@ -295,6 +351,10 @@ class MultiPresetPlanner:
             return new if new is not None else old
         return (1.0 - a) * old + a * new
 
+    def set_frame(self, frame: np.ndarray) -> None:
+        """Pipeline 每幀在 update() 前呼叫：追焦的顏色線索需要原畫面。"""
+        self.frame = frame
+
     def follow_events(self) -> list[dict]:
         return [dict(e, segment=i) for i, f in sorted(self.follows.items()) for e in f.events]
 
@@ -302,6 +362,7 @@ class MultiPresetPlanner:
         for p in self.planners.values():
             p.reset()
         self._frame = 0
+        self.frame: np.ndarray | None = None
         self._prev: str | None = None
         self._switch_frame = 0
         self.active_preset = self.plan.preset_at(0.0)

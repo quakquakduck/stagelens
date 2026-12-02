@@ -321,3 +321,90 @@ def test_follow_known_neighbour_not_taken_but_duplicate_is(cfgs):
     for k in range(10, 13):
         ft.update([make_person(960, 400, 400, track_id=1), make_person(965, 400, 400, track_id=5)], k / FPS, True)
     assert ft.update([make_person(965, 400, 400, track_id=5)], 13 / FPS, True).track_id == 5
+
+
+# ---- 顏色線索接手 ------------------------------------------------------------
+def _paint(frame, persons, colors):
+    """在原畫面上把每個人的框塗成指定顏色（BGR）。"""
+    for p, c in zip(persons, colors):
+        x0, y0, x1, y1 = p.bbox.astype(int)
+        frame[y0:y1, x0:x1] = c
+    return frame
+
+
+def _colored(persons, colors):
+    return _paint(np.zeros((H, W, 3), np.uint8), persons, colors)
+
+
+RED, BLUE, RED2 = (30, 30, 220), (220, 60, 30), (40, 35, 210)
+
+
+def test_parse_follow_color():
+    assert parse_segments({"segments": []}, PRESETS).follow_color is True
+    assert parse_segments({"follow_color": False, "segments": []}, PRESETS).follow_color is False
+    with pytest.raises(ValueError, match="follow_color"):
+        parse_segments({"follow_color": "yes", "segments": []}, PRESETS)
+
+
+def test_color_blocks_wrong_handover_then_takes_right_one(cfgs):
+    ft = FollowTracker(Follow(id=1), H, FPS, cfgs["wide"], use_color=True)
+    pair = [make_person(960, 400, 400, track_id=1), make_person(1500, 400, 400, track_id=2)]
+    for k in range(10):
+        ft.frame = _colored(pair, [RED, BLUE])
+        ft.update(pair, k / FPS, True)
+    # 1 號消失；附近（位置接得上）出現穿藍色的新號 8 → 不接
+    blue_new = [make_person(1000, 400, 400, track_id=8), make_person(1500, 400, 400, track_id=2)]
+    ft.frame = _colored(blue_new, [BLUE, BLUE])
+    assert ft.update(blue_new, 10 / FPS, True).track_id == 1
+    # 穿紅色（亮度略不同）的新號 9 → 接
+    red_new = [make_person(1000, 400, 400, track_id=9), make_person(1500, 400, 400, track_id=2)]
+    ft.frame = _colored(red_new, [RED2, BLUE])
+    assert ft.update(red_new, 11 / FPS, True).track_id == 9
+    ev = ft.events[-1]
+    assert ev["event"] == "handover" and ev["to"] == 9 and ev["color"] < 0.45 and "relaxed" not in ev
+
+
+def test_color_prefers_matching_over_nearest(cfgs):
+    ft = FollowTracker(Follow(id=1), H, FPS, cfgs["wide"], use_color=True)
+    one = [make_person(960, 400, 400, track_id=1)]
+    for k in range(10):
+        ft.frame = _colored(one, [RED])
+        ft.update(one, k / FPS, True)
+    two = [make_person(980, 400, 400, track_id=5), make_person(1080, 400, 400, track_id=6)]
+    ft.frame = _colored(two, [BLUE, RED])
+    assert ft.update(two, 10 / FPS, True).track_id == 6                # 較遠但顏色對
+
+
+def test_color_relaxes_after_wait(cfgs):
+    from src.framing.director import FOLLOW_RELAX_S
+    ft = FollowTracker(Follow(id=1), H, FPS, cfgs["wide"], use_color=True)
+    one = [make_person(960, 400, 400, track_id=1)]
+    for k in range(10):
+        ft.frame = _colored(one, [RED])
+        ft.update(one, k / FPS, True)
+    blue = [make_person(1000, 400, 400, track_id=8)]                    # 例如整個舞台燈光換成藍色
+    n = int((FOLLOW_RELAX_S + 0.1) * FPS)
+    got = None
+    for k in range(10, 10 + n + 1):
+        ft.frame = _colored(blue, [BLUE])
+        got = ft.update(blue, k / FPS, True)
+    assert got.track_id == 8 and ft.events[-1].get("relaxed") is True
+
+
+def test_color_off_is_position_only(cfgs):
+    ft = FollowTracker(Follow(id=1), H, FPS, cfgs["wide"], use_color=False)
+    one = [make_person(960, 400, 400, track_id=1)]
+    for k in range(10):
+        ft.frame = _colored(one, [RED])
+        ft.update(one, k / FPS, True)
+    blue = [make_person(1000, 400, 400, track_id=8)]
+    ft.frame = _colored(blue, [BLUE])
+    assert ft.update(blue, 10 / FPS, True).track_id == 8
+
+
+def test_hist_red_wraparound():
+    from src.framing.appearance import hist_dist, torso_hist
+    p = make_person(960, 400, 400)
+    a = torso_hist(_colored([p], [(30, 30, 220)]), p)      # 色相 ≈ 0
+    b = torso_hist(_colored([p], [(40, 35, 210)]), p)      # 色相 ≈ 178
+    assert hist_dist(a, b) < 0.2

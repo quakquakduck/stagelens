@@ -4,7 +4,7 @@
 |--------------|----------------------------------------------------------|
 | 主體完整率   | 有效人物的可見關鍵點全部落在裁切框內的幀數比例           |
 | 平順度       | 裁切中心二階差分（加速度）的平均絕對值，越低越穩         |
-| 平均放大倍率 | W / 裁切寬度，證明「動作不再看起來很小」                 |
+| 平均放大倍率 | 全景寬度 / 裁切寬度（全景 = min(W, H×輸出比例)；同比例時就是 W） |
 | 臉部過曝比例 | 臉部 ROI 中 L > highlight_thr 的像素比例，修正前 vs 後   |
 | 切頭比例     | 分母：有有效人物的幀（subject_frames）。分子：其中有在畫面 |
 |              | 內的人（≥50% 可見關鍵點在框內）頭部關鍵點（0–4）超出左右 |
@@ -23,12 +23,13 @@ import numpy as np
 from collections import defaultdict
 
 from ..datatypes import FrameResult, Person
-from ..framing.target import valid_persons
+from ..framing.target import full_crop_w, valid_persons
 
 
 class QualityMetrics:
     def __init__(self, W: int, H: int, framing_cfg):
         self.W, self.H, self.cfg = W, H, framing_cfg
+        self.cw_max = full_crop_w(W, H, framing_cfg.aspect)   # 放大倍率的 1x
         self.centers: list[tuple[float, float]] = []
         self.zooms: list[float] = []
         self.subject_frames = 0
@@ -49,7 +50,7 @@ class QualityMetrics:
             return
         x0, y0, x1, y1 = res.crop
         self.centers.append(((x0 + x1) / 2, (y0 + y1) / 2))
-        self.zooms.append(self.W / (x1 - x0))
+        self.zooms.append(self.cw_max / (x1 - x0))
 
         valid = valid_persons(res.persons, self.H, self.cfg)
         if valid:

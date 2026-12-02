@@ -36,6 +36,9 @@ class Pipeline:
         persons = self.persons
 
         with t("framing"):
+            set_frame = getattr(self.planner, "set_frame", None)
+            if set_frame is not None:             # 導播模式追焦的顏色線索要看原畫面；即時路徑沒有這個方法
+                set_frame(frame)
             target = self.planner.update(persons, fresh)
             crop = self.camera.update(target)
 
