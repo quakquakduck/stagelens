@@ -215,7 +215,7 @@ python scripts/director_cut.py render  --input samples/clip.mp4 --segments out/d
 | Unit tests | ✅ 183 passing (`pytest tests`; no models or GPU needed). The 2 on-device tests skip without a UGen300; a few others skip depending on installed packages (`onnx`, `hailo_platform`) |
 | UGen300 (Hailo) backend | ✅ Done: precompiled YOLOv8m-pose HEF, async inference, measured on 4 clips ([`docs/ugen300.md`](docs/ugen300.md)) |
 | Optional YOLOX + RTMPose Hailo path | 🟨 Host-side code and tooling done (pre/post-processing checked against rtmlib and through ONNX emulation); HEFs not compiled, not run on the device ([`docs/hailo_port.md`](docs/hailo_port.md)) |
-| Power measurement / full-power (3 A) numbers | 🟨 Script ready, not measured yet: [`scripts/measure_power.py`](scripts/measure_power.py) measures whole-laptop battery power (`hailortcli measure-power` is not supported on the USB stick). Full-power numbers not done (all UGen300 numbers are at 1.5 A, reduced-performance mode) |
+| Power measurement / full-power (3 A) numbers | 🟨 Whole-laptop battery power measured with [`scripts/measure_power.py`](scripts/measure_power.py): about 10x less energy per frame on the UGen300 than on the CPU (0.63 J vs 6.53 J), at similar total power (details in [benchmarks](docs/benchmarks.md#power-whole-laptop-battery-discharge)). Not the chip's own draw (`hailortcli measure-power` is not supported on the USB stick); full-power (3 A) numbers not done (all UGen300 numbers are at 1.5 A, reduced-performance mode) |
 | Multi-performer focus selection | 🟨 Experimental, off by default: motion-based lead selection frames a duo among still side performers; a near-still soloist is not caught ([results](docs/benchmarks.md#stage-ii-experiment-lead-performer-selection-off-by-default)) |
 | Live stream output (RTMP) | ⬜ Not done |
 | Automatic highlight clips | ⬜ Not done |
@@ -331,7 +331,7 @@ stagelens/
 - ✅ Run detection + pose on the UGen300 (precompiled YOLOv8m-pose HEF, async inference)
 - ✅ Measure FPS and latency on the target hardware (61.4–65.9 FPS, 12–13 ms median, at 1.5 A)
 - 🟨 Optional YOLOX + RTMPose HEF path (host-side code and tooling done, HEFs not compiled)
-- ⬜ Measure power (script ready: `scripts/measure_power.py`, whole-laptop battery power), and re-measure at full power (3 A USB-C supply)
+- ⬜ Re-measure power at full power (3 A USB-C supply); whole-laptop power at 1.5 A is done (`scripts/measure_power.py`), chip-only power is not measurable on the USB stick
 - 🟨 Multi-performer focus selection: experimental motion-based lead selection, off by default (`--set framing.lead_enabled=true`, [results](docs/benchmarks.md#stage-ii-experiment-lead-performer-selection-off-by-default))
 - ⬜ Live stream output (RTMP) and automatic highlight clips
 - ⬜ Packaged "plug in and press start" box for schools and dance studios

@@ -123,6 +123,25 @@ Throughput and latency are within run-to-run variation of the tables above (60.9
 
 The two backends use different pose models (YOLOX-m + RTMPose-m on CPU, YOLOv8m-pose on the NPU). On sampled clip A frames the median keypoint distance between them is 4–9 px at 1080p for matched dancers.
 
+### Power (whole laptop, battery discharge)
+
+Measured 2026-12-03 with [`scripts/measure_power.py`](../scripts/measure_power.py): clip A, 1800 frames per backend (1790 in the measured loop), on battery (every sample checked: no mains, status Discharging), other programs closed, screen brightness fixed. The summary is `out/power/summary.json` (`valid: true`).
+
+| Phase | Mean power | Throughput | Energy per frame | Energy per frame above idle |
+|---|---|---|---|---|
+| Idle | 8.5 W | – | – | – |
+| CPU prototype | 37.7 W | 5.8 FPS | 6.53 J | 5.06 J |
+| UGen300 (1.5 A, reduced mode) | 37.5 W | 59.8 FPS | 0.63 J | 0.49 J |
+
+Power is the steady-state mean over the measured loop; energy per frame is that power divided by the FPS. Including start-up and model load, the end-to-end figure is 6.51 J (CPU) vs 0.66 J (UGen300) per frame.
+
+What this shows: for the same video the UGen300 run uses about **10x less energy per frame**, because it is about 10x faster at roughly the same total power draw. It does **not** show that the UGen300 draws less power than the CPU.
+
+Limits:
+- **Whole laptop, not the Hailo chip.** The number includes the CPU, screen, fans and the USB stick. `hailortcli measure-power` does not work on the USB stick, so the chip's own draw is unknown. No per-chip wattage (such as "2.5 W") is claimed anywhere.
+- The UGen300 phase is not NPU-only: the host CPU still decodes, tracks, crops and encodes, which is probably why total power stays high. We did not check this.
+- One run per backend, one clip, one laptop, 1.5 A reduced mode. Full-power (3 A) numbers are not measured. The UGen300 throughput here (59.8 FPS) is slightly below the 61.4–65.9 FPS in the tables above; we did not investigate the difference.
+
 ## Stage II experiment: lead-performer selection (off by default)
 
 `framing.lead_enabled: false` is the default. With it off, the framing code path and the crop are unchanged; the framing-quality numbers above were re-measured below and match (FPS and stage latency were not re-tabulated here). What did change for everyone: `scripts/benchmark.py` output gained fields (`per_second` and six `quality` keys in the JSON, Head-cut and Lead-active columns in the Markdown), `FrameResult` gained `lead_ids`, and the `framing.lead_*` parameters are validated even when the flag is off (the defaults are valid). When it is on, `src/framing/lead.py` picks one or two performers who move clearly more than everyone else and frames only them:
