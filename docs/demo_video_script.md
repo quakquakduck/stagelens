@@ -4,7 +4,7 @@
 > 目標長度 **8:00**（上限 10:00）／全程英文旁白＋英文字幕
 > 硬性要求：影片中必須出現 ASUS UGen300 的實際運作畫面
 > 評分權重：商業潛力與可行性 **35%**｜實用價值 **25%**｜創新 **30%**｜敘事 **10%**
-> 版本：2026/12/01，依 repo `main`（commit b622eb8）的實測數字撰寫
+> 版本：2026/12/03，依 repo `main`（commit ab3853a）的實測數字更新。相較 12/01 版新增：整台筆電耗電量測（`b72bde2`）、追焦接手的衣服顏色比對與 9:16 直式輸出（`8b73f9a`）；修正開場旁白與限制章節的用詞
 
 ---
 
@@ -27,7 +27,9 @@
 **畫面**：左右分割。左＝原始固定機位（舞者很小、臉過曝）；右＝StageLens 輸出（自動跟拍、構圖飽滿）。不要任何文字說明，直接讓畫面講話。約 3 秒後打上標題卡 `StageLens — an AI edge director for stage performances`。
 
 **旁白**：
-> This is a school dance performance, recorded the way most of them are recorded: one fixed camera at the back of the hall. And this is the same footage, re-directed in real time by StageLens — running entirely on an ASUS UGen300 edge accelerator.
+> This is a dance performance at an event our team organised, recorded the way most shows are recorded: one fixed camera at the back of the hall. And this is the same footage, re-directed in real time by StageLens, with an ASUS UGen300 edge accelerator running the pose network.
+
+> 📝 12/03 修正：舊稿寫 "a school dance performance" 和 "running entirely on an ASUS UGen300"。素材是你們自己辦的活動（見 `samples/README.md`），不一定是學校；NPU 也只負責 pose network，追蹤、構圖、打光、編碼都在 host CPU 上跑，說 "entirely" 不精確。
 
 ---
 
@@ -100,52 +102,80 @@ FPS 47.9   latency 16 ms
 | Throughput @1080p | 4.6 – 5.8 FPS | **61.4 – 65.9 FPS** |
 | End-to-end latency | 144 – 260 ms | **12 – 13 ms** (≤17 ms p95) |
 | Detection per call | ~298 ms | ~32 ms (overlapped) |
+| Energy per frame (whole laptop) | 6.53 J | **0.63 J** |
+
+**鏡頭 F2（耗電字卡，10 秒）**：直接用上表最後一列，旁邊加小字 `Whole-laptop battery discharge, clip A, 1.5 A. Same total power (~37.5 W), 10× more frames.`。這張字卡的數字來源是 `docs/benchmarks.md` 的 Power 章節（12/03 實測，`out/power/summary.json`）。
 
 **旁白**：
-> On the laptop's CPU alone, the full pipeline runs at five frames per second — unusable for live work. With the UGen300, the same pipeline on the same laptop runs at sixty-two to sixty-six frames per second, with twelve to thirteen milliseconds of end-to-end latency. Our Stage One proposal set two targets for this stage: thirty frames per second and a hundred milliseconds. Both are met with room to spare — and even in synchronous mode, without the async overlap, we still get thirty-four frames per second.
+> On the laptop's CPU alone, the full pipeline runs at five frames per second — unusable for live work. With the UGen300, the same pipeline on the same laptop runs at sixty-one to sixty-six frames per second, with twelve to thirteen milliseconds of end-to-end latency. Our Stage One proposal set two targets for this stage: thirty frames per second and a hundred milliseconds. Both are met with room to spare — and even in synchronous mode, without the async overlap, we still get thirty-four frames per second. We also measured the whole laptop on battery: it draws about the same power either way, but with the UGen300 it finishes ten times more frames, so each frame costs ten times less energy — 0.63 joules instead of 6.5.
+
+> ⚠️ 耗電這句**只能**講「每幀能耗低 10 倍」，不能講「UGen300 比 CPU 省電」或任何晶片瓦數：量的是整台筆電（含螢幕、風扇、CPU 仍在做解碼／追蹤／編碼），兩邊總功率幾乎一樣（37.7 W vs 37.5 W），`hailortcli measure-power` 在 USB 版量不到晶片本身。舊稿的 "sixty-two to sixty-six" 也改成和表格一致的 61.4–65.9（"sixty-one to sixty-six"）。
 
 ---
 
-### 【5:00 – 5:45】品質，不只是速度（連結「實用價值 25%」）
+### 【5:00 – 5:30】品質，不只是速度（連結「實用價值 25%」）
 
-**畫面**：group framing 的 before/after 截圖對照（`docs/benchmarks.md` 裡的 6 支 clip 都有數字），再接一小段 director-assisted mode 的 follow-one-performer 輸出。
+**畫面**：group framing 的 before/after 截圖對照（`docs/benchmarks.md` 裡的 6 支 clip 都有數字）。
 
 **旁白**：
-> Speed alone is not a good camera. On group choreography our first crop was too tight — dancers at the ends touched the edge of the frame in up to six percent of frames. So when four or more performers are on stage, the zoom cap drops and the side margins grow. Across six clips, including three we held out, performers touching the crop edge went to zero percent, with subject completeness at ninety-seven to a hundred percent. For post-production there is also a director-assisted mode: a person picks the framing per segment, or picks one performer to follow, and the virtual camera blends between them.
+> Speed alone is not a good camera. On group choreography our first crop was too tight — dancers at the ends touched the edge of the frame in up to six percent of frames. So when four or more performers are on stage, the zoom cap drops and the side margins grow. Across six clips, including three we held out, performers touching the crop edge went to zero percent, with subject completeness at ninety-seven to a hundred percent.
 
 ---
 
-### 【5:45 – 6:30】誠實的限制（這段會加分，不要跳過）
+### 【5:30 – 6:10】導播輔助：每位舞者一支直式短片（連結「實用價值 25%」＋「創新 30%」）
 
-**畫面**：純文字卡，四條限制，每條停 5–6 秒。
+這段是 12/03 新增的，對應 README 開頭的痛點「表演影片是表演者的作品集，要用在社群媒體」。
+
+**畫面**（依序）：
+1. `director_cut.py preview` 的三欄並排畫面（wide / normal / sensitive），加上 `raw (ids)` 欄，5 秒。
+2. clip B 跟拍獨舞者（id 28，14–30 s）的橫式輸出，畫面中可看到 20 s 被擋住後仍跟回同一人，10 秒。
+3. 同一位舞者的 **9:16 直式輸出**，和 `--review` 的「左原片＋裁切框／右直式輸出」對照影片並排，15 秒。
+4. 固定浮水印 `director-assisted (offline)` 要留在畫面上，不要剪掉。
+
+**旁白**：
+> After the show there is a second tool, the director-assisted mode. Detection runs once on the UGen300; then a person picks the framing for each part of the song, or picks one dancer to follow. When that dancer is hidden and the tracker gives them a new ID, StageLens hands over by position, height and the colour of their clothes. And because performers post their clips on social media, it can render the same performance as a vertical video — one short for every dancer, from a single fixed camera.
+
+**疊字**：`Offline post-production tool · real-time numbers above do not apply`
+
+> ⚠️ 衣服顏色比對（`follow_color`，預設開）和 9:16 直式輸出都是 `8b73f9a` 新增的，目前**只有 unit test，`benchmarks.md` 裡還沒有實測數字**；benchmarks 裡 clip B 的接手紀錄（28 → 41 → 42 → 43 → 49）是加顏色比對之前跑的。所以旁白只描述功能、不報數字。拍攝前請隊友重跑一次 render，確認 `render_report.json` 的 `follow_events` 仍然全部接對同一人，再用那支當素材。
+
+---
+
+### 【6:10 – 6:50】誠實的限制（這段會加分，不要跳過）
+
+**畫面**：純文字卡，五條限制，每條停 5–6 秒。
 
 | 限制 | 影片上的字幕 |
 |---|---|
 | 電力 | `All numbers measured at 1.5 A (reduced-performance mode) — they are a lower bound` |
+| 耗電 | `Energy = whole laptop on battery, one clip; the UGen300 chip's own power draw is not measured` |
 | 打光還原 | `Lighting restoration evaluated on synthetic over-exposure only (ΔL error −13–16%); not yet validated on real over-lit footage` |
-| 主角選擇 | `Lead-performer selection is experimental and off by default: a near-still soloist is not detected` |
-| 導播模式 | `Director-assisted mode is offline, not real-time` |
+| 主角選擇 | `Automatic lead selection is off by default; the posture-based preset catches a still soloist but mis-fires on groups, so it is used only by a person, offline` |
+| 導播模式 | `Director-assisted mode, follow and vertical output are offline; tried on two clips` |
 
 **旁白**：
-> We want to be precise about what is not done. Our laptop's USB-C port advertises only one and a half amps, so HailoRT runs the module in reduced-performance mode — every number you have seen is a lower bound, not our best case. Our lighting restoration is evaluated on synthetic over-exposure, where we have ground truth; it lowers face brightness error by thirteen to sixteen percent, but it cannot recover detail the sensor already clipped, and we have not validated it on real over-lit footage. Automatic lead-performer selection is off by default: it finds a duo among still performers, but not a soloist who barely moves. And the director-assisted mode is offline.
+> We want to be precise about what is not done. Our laptop's USB-C port advertises only one and a half amps, so HailoRT runs the module in reduced-performance mode — every speed number you have seen is a lower bound. The energy figure is for the whole laptop; we could not measure the chip on its own. Our lighting restoration is evaluated on synthetic over-exposure, where we have ground truth; it lowers face brightness error by thirteen to sixteen percent, but it cannot recover detail the sensor already clipped, and we have not validated it on real over-lit footage. Automatic lead-performer selection is off by default: our more sensitive preset does find a soloist standing still, but it also mis-fires on group lines, so we only let a person use it, in the offline director mode.
+
+> 📝 12/03 修正：舊稿寫 "a near-still soloist is not detected"。`sensitive` preset（posture cue）其實抓得到 clip B 15 s 的獨舞者，但在 clip C 16–18 s 會誤判（見 `benchmarks.md`），所以改成上面的講法。
 
 ---
 
-### 【6:30 – 7:40】商業模式（**權重最高的 35%，給足時間**）
+### 【6:50 – 7:45】商業模式（**權重最高的 35%，給足時間**）
 
 **畫面**：三張字卡／簡單圖表
 1. 硬體成本：mini PC ＋ UGen300 的一次性成本 vs 一場攝影師費用 × 場次
 2. 目標客戶：學校社團、舞蹈教室、小型劇場、才藝補習班
 3. 部署方式：插上就跑（USB-C），不需要 GPU 工作站、不需要網路、影像不離開現場
+4. 產出：一支導播版全場影片＋每位舞者一支直式短片（對應上一段的 director-assisted mode）
 
 **旁白**：
-> The economics are the point of doing this on an edge accelerator. A camera operator costs a few hundred US dollars per show. A mini PC with a UGen300 is a one-time purchase that pays for itself within a handful of performances, and then records every rehearsal as well — which is where clubs actually want footage and never have it. It plugs in over USB-C, needs no GPU workstation and no network, and the footage never leaves the building: for performances involving minors, that is not a feature, it is a requirement. Our first customers are school clubs and dance studios who already own a camera and a laptop, and need the operator, not the hardware.
+> The economics are the point of doing this on an edge accelerator. A camera operator costs a few hundred US dollars per show. A mini PC with a UGen300 is a one-time purchase that pays for itself within a handful of performances, and then records every rehearsal as well — which is where clubs actually want footage and never have it. It plugs in over USB-C, needs no GPU workstation and no network, and the footage never leaves the building: for performances involving minors, that is not a feature, it is a requirement. And after the show, every dancer gets their own vertical clip for their portfolio, without anyone re-filming. Our first customers are school clubs and dance studios who already own a camera and a laptop, and need the operator, not the hardware.
 
 > 💡 這段的具體數字（攝影師單場費用、mini PC + UGen300 售價、每月訂閱試算）請你們依台灣實際行情填，我沒有編數字。這是 35% 權重的題目，值得花 20 分鐘查真實報價。
 
 ---
 
-### 【7:40 – 8:00】收尾
+### 【7:45 – 8:00】收尾
 
 **畫面**：Before/After 再放一次（和開場同一段，呼應），疊上 GitHub 連結與團隊名。
 
@@ -164,13 +194,15 @@ FPS 47.9   latency 16 ms
 | D | `record_demo.sh --live` 完整跑起來 | 隊友筆電螢幕錄製 | ✅ | 40s | 一刀不剪 |
 | E | HUD 數字特寫 | 同上（可從 D 裁切放大） | ✅ | 20s | 必加 FPS 說明字幕 |
 | F | CPU vs NPU 並排 | 隊友筆電（兩次錄製後剪在一起） | ✅ | 30s | 全片最有力的一鏡 |
-| G | split view 運鏡 demo（單人／群體／大動作） | 可用已存的 `out/demo_ugen300_*.mp4` | ❌ | 45s | 隊友已經有輸出檔 |
+| F2 | 每幀能耗字卡（6.53 J vs 0.63 J） | 任何電腦（後製） | ❌ | 10s | 只講 energy per frame，不講晶片功耗 |
+| G | split view 運鏡 demo（單人／群體／大動作） | 可用已存的 `out/demo_ugen300_*.mp4` | ❌ | 45s | 檔案在隊友機器的 `out/`（你這台沒有 `out/`） |
 | H | group framing before/after 對照 | 後製（截圖） | ❌ | 20s | `benchmarks.md` 有數字 |
-| I | director-assisted follow-one-performer 輸出 | 需隊友跑 `director_cut.py render` | 🟨 | 15s | 已有 clip B 的結果可用 |
+| I | director-assisted preview 三欄＋follow-one-performer 橫式輸出 | 需隊友重跑 `director_cut.py preview` / `render` | 🟨 | 15s | `8b73f9a` 之後要重跑，確認 `follow_events` 都接對人 |
+| L | **9:16 直式輸出＋`--review` 對照** | 需隊友跑 `director_cut.py render --output-size 1080x1920 --review` | 🟨 | 15s | 12/03 新增；直式只在離線導播模式驗證過 |
 | J | 打光還原 before/after | 後製（合成過曝的評估圖） | ❌ | 15s | 標明 synthetic |
 | K | 字卡：限制、商業、收尾 | 任何電腦 | ❌ | 90s | 你自己做 |
 
-**需要隊友機器的只有 A、B、D、E、F（＋I）**，加起來實際錄製時間約 15 分鐘。建議你把這張表直接貼給隊友，請他一次錄完傳檔案給你。
+**需要隊友機器的只有 A、B、D、E、F（＋I、L）**，加起來實際錄製時間約 20 分鐘（I、L 是離線 render，不需要螢幕錄製，等它跑完拿檔案即可）。建議你把這張表直接貼給隊友，請他一次錄完傳檔案給你。
 
 ---
 
@@ -183,6 +215,11 @@ out/demo_ugen300_clip_B_4m06_debug.mp4      # 鏡頭 G 備用
 （新錄）record_demo_live.mov                 # 鏡頭 D、E
 （新錄）cpu_run.mov ＋ npu_run.mov            # 鏡頭 F
 （手機）ugen300_hardware.mov                 # 鏡頭 A
+out/director/clip_B_4m06/preview.mp4 等       # 鏡頭 I（preview 三欄，檔名以實際輸出為準）
+out/director/clip_B_4m06/follow_solo.mp4      # 鏡頭 I（橫式跟拍）
+out/director/clip_B_4m06/follow_solo_9x16.mp4 # 鏡頭 L（直式）＋ --review 產生的對照影片
+out/director/clip_B_4m06/render_report.json   # 確認 follow_events 接手是否正確
+out/power/summary.json                        # 鏡頭 F2 的數字出處（valid: true）
 ```
 
 repo 裡已經有、你自己就能拿的：
@@ -208,6 +245,19 @@ scripts/record_demo.sh --live samples/clip_A_1m54.mp4 split
 python src/main.py --backend cpu   --input samples/clip_A_1m54.mp4 --view split --debug --show --max-frames 600
 python src/main.py --backend hailo --input samples/clip_A_1m54.mp4 --view split --debug --show --max-frames 600
 
+# 鏡頭 I / L：導播輔助模式（只有 detect 需要 UGen300，其餘在 CPU 重播）
+python scripts/director_cut.py detect  --input samples/clip_B_4m06.mp4 --backend hailo --max-frames 1800
+python scripts/director_cut.py preview --input samples/clip_B_4m06.mp4 --max-frames 1800
+# 編輯 out/director/clip_B_4m06/segments.yaml：
+#   default: normal
+#   segments:
+#     - {start: 14, end: 30, follow: {id: 28}}   # id 以 preview 的 raw (ids) 欄 / tracks.md 為準
+python scripts/director_cut.py render --input samples/clip_B_4m06.mp4 --max-frames 1800 \
+    --segments out/director/clip_B_4m06/segments.yaml -o out/director/clip_B_4m06/follow_solo.mp4
+python scripts/director_cut.py render --input samples/clip_B_4m06.mp4 --max-frames 1800 \
+    --segments out/director/clip_B_4m06/segments.yaml --output-size 1080x1920 --review \
+    -o out/director/clip_B_4m06/follow_solo_9x16.mp4
+
 # （選用）原始 NPU 數字，當作 B-roll 很有說服力
 hailortcli run2 set-net models/hailo10h/yolov8m_pose.hef
 ```
@@ -227,10 +277,8 @@ hailortcli run2 set-net models/hailo10h/yolov8m_pose.hef
 
 ---
 
-## 6. 順手要改的一件事（評審會看 GitHub）
+## 6. 拍攝前檢查（12/03 更新）
 
-`samples/README.md` 現在寫素材是 "cut from a downloaded stage-performance video... their licence and performers' consent must be confirmed"。既然那其實是**你們自己辦的活動、自己上傳的影片**，建議改寫成類似：
-
-> Clips are cut from a performance at an event our own team organised and recorded; performers were informed that the footage is used for this project.
-
-現在的寫法會讓評審以為你們用了來源不明的第三方影片（比賽規則第九條要求素材合法使用權），這是一個 30 秒就能修掉的誤解。
+- ✅ `samples/README.md` 已改成「素材出自我們團隊自己主辦並拍攝的活動」（`ab3853a`），舊稿要求的修改已完成。
+- ⬜ 9:16 直式輸出和衣服顏色接手目前沒有寫進 README 和 `benchmarks.md`。評審看完影片可能會去 GitHub 找，建議至少在 README 的 Director-assisted 段落補一行用法（`render --output-size 1080x1920 --review`）。
+- ⬜ 片中所有疊字數字都以 `docs/benchmarks.md` 為準；如果拍攝前又重跑了 benchmark，數字以新的為準，並同步改這份腳本。

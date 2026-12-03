@@ -199,7 +199,12 @@ python scripts/director_cut.py preview --input samples/clip.mp4                 
 # edit out/director/clip/segments.yaml, e.g. segments: [{start: 14, end: 19, preset: sensitive}]
 #   or follow one performer: [{start: 14, end: 30, follow: {id: 28}}]  (ids: preview's raw column / tracks.md)
 python scripts/director_cut.py render  --input samples/clip.mp4 --segments out/director/clip/segments.yaml
+# vertical 9:16 (e.g. one short per followed dancer); --review also writes raw + crop box next to the output
+python scripts/director_cut.py render  --input samples/clip.mp4 --segments out/director/clip/segments.yaml \
+    --output-size 1080x1920 --review
 ```
+
+When a followed performer gets a new track id (occlusion, crossing), the handover checks position, height and, by default, torso clothing colour (`follow_color: true` in `segments.yaml`; `false` = position and height only). The colour cue and the vertical output are covered by unit tests; they have no measured results in `docs/benchmarks.md` yet.
 
 ## Project Status
 
