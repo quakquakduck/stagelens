@@ -286,10 +286,11 @@ def cmd_render(args, cfg) -> int:
     video = cfg.output or str(out / "director.mp4")
     Path(video).parent.mkdir(parents=True, exist_ok=True)
     writer = make_writer(video, cfg.output_size, src.fps, src.path, cfg.encoder)
-    review = None
+    review, rsize = None, REVIEW_SIZE
     if args.review:
         rpath_v = str(Path(video).with_name(Path(video).stem + "_review.mp4"))
-        review = make_writer(rpath_v, REVIEW_SIZE, src.fps, None, cfg.encoder)
+        rsize = review_size(src.width, src.height, *cfg.output_size)
+        review = make_writer(rpath_v, rsize, src.fps, None, cfg.encoder)
     total = frame_limit(src, cfg)
     prev, max_pan, max_dzoom = None, 0.0, 0.0
     crop_ws = []
@@ -324,7 +325,7 @@ def cmd_render(args, cfg) -> int:
                            (int(12 * fs), view.shape[0] - int(56 * fs)), font_scale=fs)
             writer.write(view)
             if review is not None:
-                review.write(review_frame(frame, view, res, planner.lead_ids, t))
+                review.write(review_frame(frame, view, res, planner.lead_ids, t, rsize))
     finally:
         src.release()
         writer.close()
@@ -358,14 +359,23 @@ def cmd_render(args, cfg) -> int:
 REVIEW_SIZE = (1920, 1080)
 
 
-def review_frame(frame, out, res, follow_ids, t: float) -> np.ndarray:
-    """對照畫面（1920x1080）：左 = 原畫面 + 所有人物框 + 裁切框（綠）+ 追焦對象（黃粗框），右 = 輸出。
+def review_size(src_w: int, src_h: int, out_w: int, out_h: int) -> tuple[int, int]:
+    """review 畫布大小：直式原片用原尺寸（左原片、右輸出各一個全高直條，不縮小），其他維持 1920x1080。"""
+    if src_h <= src_w:
+        return REVIEW_SIZE
+    rw = max(2, round(src_h * out_w / out_h / 2) * 2)
+    return (src_w + rw, src_h)
+
+
+def review_frame(frame, out, res, follow_ids, t: float, size=REVIEW_SIZE) -> np.ndarray:
+    """對照畫面（預設 1920x1080）：左 = 原畫面 + 所有人物框 + 裁切框（綠）+ 追焦對象（黃粗框），右 = 輸出。
 
     直式輸出時右邊是全高的直條，左邊放原畫面；橫式輸出時左右各半。
+    直式原片的畫布由 review_size() 決定（例如 2160x1920），兩邊都不縮小。
     """
-    W, H = REVIEW_SIZE
+    W, H = size
     oh, ow = out.shape[:2]
-    rw = min(W // 2, max(2, round(H * ow / oh / 2) * 2))
+    rw = min(W // 2 if size == REVIEW_SIZE else W, max(2, round(H * ow / oh / 2) * 2))
     lw = W - rw
     left, s, off = fit_into(frame, lw, H)
     draw_persons(left, res.persons, s, off)
@@ -395,7 +405,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--overwrite-template", action="store_true", help="preview: regenerate segments.yaml")
     ap.add_argument("--show-preset", action="store_true", help="render: also print the active preset")
     ap.add_argument("--review", action="store_true",
-                    help="render: also write <output>_review.mp4 (raw + boxes left, output right, 1920x1080)")
+                    help="render: also write <output>_review.mp4 (raw + boxes left, output right; 1920x1080, or full-size side by side for portrait sources, e.g. 2160x1920)")
     args = ap.parse_args(argv)
     cfg = config_from_args(args)
     cfg.show = False

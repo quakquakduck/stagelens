@@ -80,7 +80,7 @@ hailortcli fw-control identify
 
 **鏡頭 D（螢幕錄製，40 秒）**：跑
 ```bash
-scripts/record_demo.sh --live samples/clip_A_1m54.mp4 split
+scripts/record_demo.sh --live samples/fewppl_G03_five_100-120.mp4 split
 ```
 從裝置檢查一路拍到畫面跑起來，一刀不剪，證明是真的在跑。
 
@@ -128,7 +128,7 @@ FPS 47.9   latency 16 ms
 
 **畫面**（依序）：
 1. `director_cut.py preview` 的三欄並排畫面（wide / normal / sensitive），加上 `raw (ids)` 欄，5 秒。
-2. clip B 跟拍獨舞者（id 28，14–30 s）的橫式輸出，畫面中可看到 20 s 被擋住後仍跟回同一人，10 秒。
+2. 自拍片 own1108 跟拍倒立舞者（id 0，0–16 s）的橫式輸出，11 s 換號（0→6）後仍跟著同一人，10 秒。
 3. 同一位舞者的 **9:16 直式輸出**，和 `--review` 的「左原片＋裁切框／右直式輸出」對照影片並排，15 秒。
 4. 固定浮水印 `director-assisted (offline)` 要留在畫面上，不要剪掉。
 
@@ -209,16 +209,15 @@ FPS 47.9   latency 16 ms
 ## 3. 要從隊友機器拿到的素材清單
 
 ```
-out/demo_ugen300_clip_A_1m54_split.mp4      # 鏡頭 G
-out/demo_ugen300_clip_B_4m06_debug.mp4      # 鏡頭 G 備用
+out/demo_ugen300_G03_five_100-120_split.mp4    # 鏡頭 G（另有 C02_solo／C02_trio／K05_duo／own1108 版本）
 （新錄）hailortcli_identify.mov              # 鏡頭 B
 （新錄）record_demo_live.mov                 # 鏡頭 D、E
 （新錄）cpu_run.mov ＋ npu_run.mov            # 鏡頭 F
 （手機）ugen300_hardware.mov                 # 鏡頭 A
-out/director/clip_B_4m06/preview.mp4 等       # 鏡頭 I（preview 三欄，檔名以實際輸出為準）
-out/director/clip_B_4m06/follow_solo.mp4      # 鏡頭 I（橫式跟拍）
-out/director/clip_B_4m06/follow_solo_9x16.mp4 # 鏡頭 L（直式）＋ --review 產生的對照影片
-out/director/clip_B_4m06/render_report.json   # 確認 follow_events 接手是否正確
+out/director/raw_own1108_solo_0-16/preview.mp4   # 鏡頭 I（preview 三欄）
+out/director/raw_own1108_solo_0-16/follow_solo.mp4      # 鏡頭 I（橫式跟拍）
+out/director/raw_own1108_solo_0-16/follow_solo_9x16.mp4 # 鏡頭 L（直式）；對照影片是同目錄的 follow_solo_9x16_review.mp4
+out/director/raw_own1108_solo_0-16/render_report.json   # 確認 follow_events 接手是否正確
 out/power/summary.json                        # 鏡頭 F2 的數字出處（valid: true）
 ```
 
@@ -239,24 +238,24 @@ assets/figures/stat_tiles_stage2.png         # 收尾數字卡
 hailortcli fw-control identify
 
 # 鏡頭 D/E：完整 demo（含裝置檢查，一刀不剪）
-scripts/record_demo.sh --live samples/clip_A_1m54.mp4 split
+scripts/record_demo.sh --live samples/fewppl_G03_five_100-120.mp4 split
 
 # 鏡頭 F：CPU 與 NPU 各錄一次，同一段 clip、同樣長度
-python src/main.py --backend cpu   --input samples/clip_A_1m54.mp4 --view split --debug --show --max-frames 600
-python src/main.py --backend hailo --input samples/clip_A_1m54.mp4 --view split --debug --show --max-frames 600
+python src/main.py --backend cpu   --input samples/fewppl_G03_five_100-120.mp4 --view split --debug --show --max-frames 600
+python src/main.py --backend hailo --input samples/fewppl_G03_five_100-120.mp4 --view split --debug --show --max-frames 600
 
 # 鏡頭 I / L：導播輔助模式（只有 detect 需要 UGen300，其餘在 CPU 重播）
-python scripts/director_cut.py detect  --input samples/clip_B_4m06.mp4 --backend hailo --max-frames 1800
-python scripts/director_cut.py preview --input samples/clip_B_4m06.mp4 --max-frames 1800
-# 編輯 out/director/clip_B_4m06/segments.yaml：
+# 注意：fewppl_* 是符號連結，要用實際路徑（readlink -f），否則 preview/render 找不到 detections
+I=$(readlink -f samples/fewppl_own1108_solo_0-16.mp4); D=out/director/raw_own1108_solo_0-16
+python scripts/director_cut.py detect  --input $I --backend hailo
+python scripts/director_cut.py preview --input $I
+# 編輯 $D/segments.yaml（12/04 實跑：id 0 在 11.0 s 接手到 id 6，畫面確認是同一人）：
 #   default: normal
 #   segments:
-#     - {start: 14, end: 30, follow: {id: 28}}   # id 以 preview 的 raw (ids) 欄 / tracks.md 為準
-python scripts/director_cut.py render --input samples/clip_B_4m06.mp4 --max-frames 1800 \
-    --segments out/director/clip_B_4m06/segments.yaml -o out/director/clip_B_4m06/follow_solo.mp4
-python scripts/director_cut.py render --input samples/clip_B_4m06.mp4 --max-frames 1800 \
-    --segments out/director/clip_B_4m06/segments.yaml --output-size 1080x1920 --review \
-    -o out/director/clip_B_4m06/follow_solo_9x16.mp4
+#     - {start: 0.0, end: 16.0, follow: {id: 0}}
+python scripts/director_cut.py render --input $I --segments $D/segments.yaml -o $D/follow_solo.mp4
+python scripts/director_cut.py render --input $I --segments $D/segments.yaml \
+    --output-size 1080x1920 --review -o $D/follow_solo_9x16.mp4
 
 # （選用）原始 NPU 數字，當作 B-roll 很有說服力
 hailortcli run2 set-net models/hailo10h/yolov8m_pose.hef
