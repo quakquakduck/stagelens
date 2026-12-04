@@ -9,7 +9,7 @@
 *Left: raw fixed-camera footage. Right: StageLens output. Same clip, no operator.*
 
 **Demo video:** [https://youtu.be/A79SVF0easU](https://youtu.be/A79SVF0easU)
-**Slides:** [`docs/presentation/`](docs/presentation/) · **Benchmarks:** [`docs/benchmarks.md`](docs/benchmarks.md)
+**Slides:** [final deck (PDF)](docs/presentation/StageLens.pdf) · **Benchmarks:** [`docs/benchmarks.md`](docs/benchmarks.md)
 **Competition:** 2026 ASUS UGen AI League — Creator AI × Battlefield Lightning (ASUS UGen300 AI Accelerator)
 
 ---
@@ -227,7 +227,7 @@ When a followed performer gets a new track id (occlusion, crossing), the handove
 
 ## Performance
 
-> All rows: same laptop (Intel Core i5-11320H, 8 GB RAM), 1080p 60 fps stage clips, output 1920×1080. The CPU row covers clips A–D plus demo2; the UGen300 rows cover clips A–D, with pose detection on the NPU (`--backend hailo`) and everything else on the CPU.
+> All rows: same laptop (Intel Core i5-11320H, 8 GB RAM), 1080p 60 fps stage clips, output 1920×1080. The CPU row covers clips A–D plus demo2 (an earlier segment of clip A's show, measured in Stage I and kept as recorded; it sets the 260 ms upper end of the CPU latency range); the UGen300 rows cover clips A–D, with pose detection on the NPU (`--backend hailo`) and everything else on the CPU.
 
 ![Throughput: CPU vs UGen300](assets/figures/chart_fps_cpu_vs_npu.png)
 
@@ -313,7 +313,7 @@ stagelens/
 │   ├── ugen300.md            # UGen300 backend: setup, async inference, results
 │   ├── hailo_port.md         # optional YOLOX + RTMPose → HEF porting guide
 │   ├── lighting_eval.md      # SYNTHETIC over-exposure evaluation of lighting restoration
-│   └── presentation/         # Stage I results slides (PDF / PPTX)
+│   └── presentation/         # final deck (StageLens.pdf); Stage I results slides (stage1_results.*)
 ├── assets/
 │   ├── before_after.gif      # README visual
 │   └── figures/              # before/after stills, Stage I charts, Stage II CPU-vs-NPU charts, architecture diagram,

@@ -225,7 +225,7 @@ out/
 *.mp4
 *.mov
 *.MOV
-# 範例影片是我們自己活動的錄影（檔案大、含可辨識人臉），不入庫；說明見 samples/README.md
+# Sample clips are recordings of our own event (large, contain identifiable faces); not committed, see samples/README.md
 samples/*.mp4
 samples/*.mov
 samples/*.MOV
@@ -240,3 +240,6 @@ assets/figures/lighting_synthetic.png
 # macOS / local setup logs
 .DS_Store
 setup_log.txt
+
+# Internal team notes (cleanup plan, video script); local only
+internal/

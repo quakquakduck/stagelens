@@ -12,7 +12,7 @@ Stage I numbers were measured on a PC **CPU**. Stage II numbers were measured on
 | Software | Python 3.12.3, rtmlib 0.0.16, onnxruntime 1.31.0 |
 | Models | YOLOX-m (person detection) + RTMPose-m (17-point pose), `--mode balanced` |
 | Settings | defaults from `configs/default.yaml`: pose every 2nd frame (`detect_every: 2`), inference long side 960 px, output 1920×1080 |
-| Input | 1080p, 60 fps clips cut from one fixed-camera stage performance; 30 s each (clips A–D), demo2 is 28 s |
+| Input | 1080p, 60 fps clips cut from one fixed-camera stage performance; 30 s each (clips A–D), demo2 is 28 s (an earlier segment of clip A's show; kept as measured in Stage I; not re-run in Stage II) |
 
 ## Results per clip
 
@@ -24,7 +24,7 @@ Latency is the per-frame time from reading a frame to writing the output frame. 
 | clip B: 8 dancers, then solo + 2 kneeling | 1800 | 5.68 | 227 / 428 | 298 / 457 | 1.48 (1.12–2.12) |
 | clip C: 6 dancers, blue light | 1800 | 4.62 | 168 / 680 | 311 / 690 | 2.15 (1.22–2.30) |
 | clip D: 7 dancers, purple backlight | 1800 | 5.30 | 156 / 499 | 307 / 585 | 1.97 (1.22–2.23) |
-| demo2: 5 dancers, same group, earlier segment (28 s) | 1703 | 5.78 | 260 / 435 | 286 / 472 | 2.15 (1.22–2.30) |
+| demo2: 5 dancers, same group as clip A, earlier segment (28 s; Stage I only) | 1703 | 5.78 | 260 / 435 | 286 / 472 | 2.15 (1.22–2.30) |
 | live A (debug overlay on, 23 s) | 1380 | 5.48 | 160 / 457 | 293 / 478 | 2.21 (1.22–2.30) |
 
 `demo1` (a 360p source upscaled to 1080p) ran at 3.99 FPS, but it ran while ffmpeg was cutting other clips on the same machine, so it is not comparable and is left out of the table.
