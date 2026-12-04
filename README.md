@@ -8,7 +8,7 @@
 
 *Left: raw fixed-camera footage. Right: StageLens output. Same clip, no operator.*
 
-**Demo video:** [https://youtu.be/A79SVF0easU](https://youtu.be/A79SVF0easU)
+**Demo video:** [https://youtu.be/4q3YmasZdQc](https://youtu.be/4q3YmasZdQc)
 **Slides:** [final deck (PDF)](docs/presentation/StageLens.pdf) · **Benchmarks:** [`docs/benchmarks.md`](docs/benchmarks.md)
 **Competition:** 2026 ASUS UGen AI League — Creator AI × Battlefield Lightning (ASUS UGen300 AI Accelerator)
 
