@@ -225,7 +225,7 @@ out/
 *.mp4
 *.mov
 *.MOV
-# Sample clips are recordings of our own event (large, contain identifiable faces); not committed, see samples/README.md
+# Sample clips: CSIE Student Association event recordings (large, identifiable faces); not committed, see samples/README.md
 samples/*.mp4
 samples/*.mov
 samples/*.MOV
@@ -234,7 +234,7 @@ conversation_2026-10-08.md
 stagelens/IMPLEMENTATION_GUIDE.md
 IMPLEMENTATION_GUIDE.md
 
-# Contains identifiable faces from our own performance footage; never commit
+# Contains identifiable faces from the sample performance footage; never commit
 assets/figures/lighting_synthetic.png
 
 # macOS / local setup logs

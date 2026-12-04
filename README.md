@@ -313,6 +313,7 @@ stagelens/
 │   ├── ugen300.md            # UGen300 backend: setup, async inference, results
 │   ├── hailo_port.md         # optional YOLOX + RTMPose → HEF porting guide
 │   ├── lighting_eval.md      # SYNTHETIC over-exposure evaluation of lighting restoration
+│   ├── consent/              # footage license (CSIE Student Association) and performer consent record
 │   └── presentation/         # final deck (StageLens.pdf); Stage I results slides (stage1_results.*)
 ├── assets/
 │   ├── before_after.gif      # README visual
@@ -346,7 +347,7 @@ stagelens/
 - **Restoration, not alteration.** Lighting restoration only compensates for camera exposure limits. StageLens does not change faces, bodies or performances.
 - **Consent.** Users of StageLens should follow the recording policies of their venue and obtain consent from performers (or guardians of minors). This repository does not include performance footage.
 - **Local by default.** StageLens processes video on-device and does not upload footage anywhere.
-- **About the demo footage.** The clips behind the published numbers and the demo video were cut from a recording of a performance at an event our own team organised and filmed; it is not third-party footage. Performers' consent and the rights to the performance music are confirmed with the performers before the footage or its audio is published; if you reuse this project, use footage and music you have rights to.
+- **About the demo footage.** The clips behind the published numbers and the demo video were cut from recordings of 資訊之夜 (CSIE Night) 2025 and 2026, **provided by the NTU CSIE Student Association (國立臺灣大學資訊工程學系系學會)**, which owns the recordings. The Student Association licensed the footage to the team for StageLens development and the competition entry ([license](docs/consent/NTU_CSIE_Student_Association_Video_License.pdf)), and the performers who appear in it gave separate likeness consent ([consent record](docs/consent/PERFORMER_CONSENT.md)). The footage itself is not included in this repository and is not licensed for reuse; if you reuse this project, use footage and music you have rights to.
 
 ## Team
 

@@ -1,6 +1,6 @@
 # Sample footage
 
-This folder holds the input clips used for the results in `docs/benchmarks.md`. The video files are **not committed** (see `.gitignore`): they are large, and they are cut from a recording of a performance at an event our own team organised and filmed, so performers' consent and the rights to the performance music are confirmed with the performers before any public redistribution of the footage.
+This folder holds the input clips used for the results in `docs/benchmarks.md`. The video files are **not committed** (see `.gitignore`): they are large, and they are cut from recordings of 資訊之夜 (CSIE Night) 2025 and 2026 provided by the NTU CSIE Student Association, licensed to the team for this project only (see [`docs/consent/`](../docs/consent/)), and are not licensed for redistribution.
 
 To run StageLens, put any fixed-camera stage video here (or pass any path to `--input`):
 
