@@ -27,7 +27,7 @@
 **畫面**：左右分割。左＝原始固定機位（舞者很小、臉過曝）；右＝StageLens 輸出（自動跟拍、構圖飽滿）。不要任何文字說明，直接讓畫面講話。約 3 秒後打上標題卡 `StageLens — an AI edge director for stage performances`。
 
 **旁白**：
-> This is a dance performance at an event our team organised, recorded the way most shows are recorded: one fixed camera at the back of the hall. And this is the same footage, re-directed in real time by StageLens, with an ASUS UGen300 edge accelerator running the pose network.
+> This is a dance performance, recorded the way most shows are recorded: one fixed camera at the back of the hall. And this is the same footage, framed by StageLens, with an ASUS UGen300 edge accelerator running the pose network.
 
 > 📝 12/03 修正：舊稿寫 "a school dance performance" 和 "running entirely on an ASUS UGen300"。素材是你們自己辦的活動（見 `samples/README.md`），不一定是學校；NPU 也只負責 pose network，追蹤、構圖、打光、編碼都在 host CPU 上跑，說 "entirely" 不精確。
 
@@ -41,7 +41,7 @@
 3. 整段都是同一個鏡位、沒有運鏡（字幕：`No camera operator available`）
 
 **旁白**：
-> School clubs, dance studios and small theatres record every show, but almost none of them can pay a camera operator. The result is footage nobody re-watches: the performers are too small, their faces are blown out by the spotlights, and the frame never moves. Hiring a camera operator costs more per show than most clubs spend on the whole production.
+> School clubs, dance studios and small theatres record every show, but most of them cannot afford a camera operator. The result is footage nobody re-watches: the performers are too small, their faces are blown out by the spotlights, and the frame never moves. A camera operator costs thousands of NT dollars per show — often more than a club can justify.
 
 ---
 
@@ -72,7 +72,7 @@ hailortcli fw-control identify
 **鏡頭 C（架構圖，30 秒）**：用 repo 裡的 `assets/figures/architecture.png`，依旁白逐步 highlight NPU / CPU 分工。
 
 **旁白**：
-> The whole pose network — a YOLOv8m-pose model from the Hailo Model Zoo, compiled to INT8 — runs on the UGen300's Hailo-10H NPU over USB-C. The host CPU only does letterboxing, dequantizing the few anchors above threshold, box decoding and non-maximum suppression: about one millisecond. Everything downstream — tracking, framing, lighting, encoding — is unchanged from our CPU prototype, because the NPU backend returns exactly the same objects. Inference is asynchronous: while the NPU works on the current frame, the CPU finishes the previous one, so the thirty-two millisecond round trip is hidden.
+> The whole pose network — a YOLOv8m-pose model from the Hailo Model Zoo, already compiled to INT8 — runs on the UGen300's Hailo-10H NPU over USB-C. The host CPU only does letterboxing, dequantizing the few anchors above threshold, box decoding and non-maximum suppression: about one millisecond. Everything downstream — tracking, framing, lighting, encoding — is unchanged from our CPU prototype, because the NPU backend returns exactly the same objects. Inference is asynchronous: while the NPU works on the current frame, the CPU finishes the previous one, so the thirty-two millisecond round trip is hidden.
 
 ---
 
@@ -107,7 +107,7 @@ FPS 47.9   latency 16 ms
 **鏡頭 F2（耗電字卡，10 秒）**：直接用上表最後一列，旁邊加小字 `Whole-laptop battery discharge, clip A, 1.5 A. Same total power (~37.5 W), 10× more frames.`。這張字卡的數字來源是 `docs/benchmarks.md` 的 Power 章節（12/03 實測，`out/power/summary.json`）。
 
 **旁白**：
-> On the laptop's CPU alone, the full pipeline runs at five frames per second — unusable for live work. With the UGen300, the same pipeline on the same laptop runs at sixty-one to sixty-six frames per second, with twelve to thirteen milliseconds of end-to-end latency. Our Stage One proposal set two targets for this stage: thirty frames per second and a hundred milliseconds. Both are met with room to spare — and even in synchronous mode, without the async overlap, we still get thirty-four frames per second. We also measured the whole laptop on battery: it draws about the same power either way, but with the UGen300 it finishes ten times more frames, so each frame costs ten times less energy — 0.63 joules instead of 6.5.
+> On the laptop's CPU alone, the full pipeline runs at five frames per second — unusable for live work. With the UGen300, the same pipeline on the same laptop runs at sixty-one to sixty-six frames per second, with twelve to thirteen milliseconds of per-frame latency. Our Stage One proposal set two targets for this stage: thirty frames per second and a hundred milliseconds. Both are met with room to spare — and even in synchronous mode, without the async overlap, we still get thirty-four frames per second. We also measured the whole laptop on battery: it draws about the same power either way, but with the UGen300 it finishes ten times more frames, so each frame costs ten times less energy — 0.63 joules instead of 6.5.
 
 > ⚠️ 耗電這句**只能**講「每幀能耗低 10 倍」，不能講「UGen300 比 CPU 省電」或任何晶片瓦數：量的是整台筆電（含螢幕、風扇、CPU 仍在做解碼／追蹤／編碼），兩邊總功率幾乎一樣（37.7 W vs 37.5 W），`hailortcli measure-power` 在 USB 版量不到晶片本身。舊稿的 "sixty-two to sixty-six" 也改成和表格一致的 61.4–65.9（"sixty-one to sixty-six"）。
 
@@ -118,7 +118,7 @@ FPS 47.9   latency 16 ms
 **畫面**：group framing 的 before/after 截圖對照（`docs/benchmarks.md` 裡的 6 支 clip 都有數字）。
 
 **旁白**：
-> Speed alone is not a good camera. On group choreography our first crop was too tight — dancers at the ends touched the edge of the frame in up to six percent of frames. So when four or more performers are on stage, the zoom cap drops and the side margins grow. Across six clips, including three we held out, performers touching the crop edge went to zero percent, with subject completeness at ninety-seven to a hundred percent.
+> Speed alone is not a good camera. On group choreography our first crop was too tight — dancers at the ends touched the edge of the frame in up to six percent of frames. So when four or more performers are on stage, the zoom cap drops and the side margins grow. Across six clips, three not used to choose the settings, edge contact went to zero percent, with subject completeness at ninety-seven to a hundred percent.
 
 ---
 
@@ -163,13 +163,13 @@ FPS 47.9   latency 16 ms
 ### 【6:50 – 7:45】商業模式（**權重最高的 35%，給足時間**）
 
 **畫面**：三張字卡／簡單圖表
-1. 硬體成本：mini PC ＋ UGen300 的一次性成本 vs 一場攝影師費用 × 場次
+1. 硬體成本：StageLens Kit（UGen300 ＋ 擷取卡，用學校現有筆電，約 US$410–420 ≈ NT$13,000，匯率 31）vs 一場攝影師費用（NT$8,000 起）× 場次，約 2 場回本。Box（含 mini PC）尚未實測，只當規劃中方案
 2. 目標客戶：學校社團、舞蹈教室、小型劇場、才藝補習班
 3. 部署方式：插上就跑（USB-C），不需要 GPU 工作站、不需要網路、影像不離開現場
 4. 產出：一支導播版全場影片＋每位舞者一支直式短片（對應上一段的 director-assisted mode）
 
 **旁白**：
-> The economics are the point of doing this on an edge accelerator. A camera operator costs a few hundred US dollars per show. A mini PC with a UGen300 is a one-time purchase that pays for itself within a handful of performances, and then records every rehearsal as well — which is where clubs actually want footage and never have it. It plugs in over USB-C, needs no GPU workstation and no network, and the footage never leaves the building: for performances involving minors, that is not a feature, it is a requirement. And after the show, every dancer gets their own vertical clip for their portfolio, without anyone re-filming. Our first customers are school clubs and dance studios who already own a camera and a laptop, and need the operator, not the hardware.
+> The economics are the point of doing this on an edge accelerator. A camera operator costs a few hundred US dollars per show. A UGen300 and a capture card, plugged into a laptop the club already owns, cost about four hundred dollars once, and pay for themselves in about two shows — then every rehearsal can be recorded too. It plugs in over USB-C, needs no GPU workstation and no network, and the footage never leaves the building: for performances involving minors, that is often a requirement, not just a feature. And after the show, every dancer gets their own vertical clip for their portfolio, without anyone re-filming. Our first customers are school clubs and dance studios who already own a camera and a laptop, and need the operator, not the hardware.
 
 > 💡 這段的具體數字（攝影師單場費用、mini PC + UGen300 售價、每月訂閱試算）請你們依台灣實際行情填，我沒有編數字。這是 35% 權重的題目，值得花 20 分鐘查真實報價。
 

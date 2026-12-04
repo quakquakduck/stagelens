@@ -91,7 +91,7 @@ On group choreography the crop above was tight: clip C (6 dancers in a line) at 
 
 Two new metrics, over frames with at least one valid performer, counting only performers with at least half of their visible keypoints inside the crop: **edge-tight** (a performer's keypoint box within 3% of the crop width of the left or right crop edge, ignoring a side where the crop already touches the frame border) and **foot-tight** (a box bottom within 2% of the crop height of the crop bottom). Both use the keypoint box, so hair, hands and shoes reach further out than measured.
 
-**Choosing the values.** Detections from the UGen300 were saved for clips A–D plus two unseen demo clips, then replayed on the CPU (crop only) for `group_zoom_max` ∈ {1.5, 1.7, 1.9} × `group_pad_side` ∈ {0.20, 0.25, 0.30}, plus two larger bottom margins. Values were picked on A/B/C; D and the two demo clips were held out. Every group variant brought edge-tight to 0% on all six clips; the bottom-margin variants changed nothing. The choice between variants was made from screenshot grids (raw | before | after, 6 times per clip) of C, D and A: 1.7x looked too far away on C and A, 1.9x kept the group readable. A Gemini model shown the same PNG grids (screenshots only, used as a second opinion, not a measurement) picked the same variant.
+**Choosing the values.** Detections from the UGen300 were saved for clips A–D plus unseen demo clips, then replayed on the CPU (crop only) for `group_zoom_max` ∈ {1.5, 1.7, 1.9} × `group_pad_side` ∈ {0.20, 0.25, 0.30}, plus two larger bottom margins. Values were picked on A/B/C; D and demo1 are reported as held out (a second demo clip, demo2, gave numbers identical to demo1, so it is not listed; it is an earlier segment of clip A's show, so it would not be independent anyway). Every group variant brought edge-tight to 0% on all five clips; the bottom-margin variants changed nothing. The choice between variants was made from screenshot grids (raw | before | after, 6 times per clip) of C, D and A: 1.7x looked too far away on C and A, 1.9x kept the group readable. A Gemini model shown the same PNG grids (screenshots only, used as a second opinion, not a measurement) picked the same variant.
 
 | Clip | Mean zoom before → after | Edge-tight before → after |
 |---|---|---|
@@ -100,7 +100,6 @@ Two new metrics, over frames with at least one valid performer, counting only pe
 | C | 2.03 → 1.66 | 5.9% → 0% |
 | D (held out) | 1.92 → 1.75 | 1.8% → 0% |
 | demo1 (held out) | 2.14 → 1.74 | 0.8% → 0% |
-| demo2 (held out) | 2.14 → 1.74 | 0.8% → 0% |
 
 ("before" is the CPU replay with group mode off.) Re-run on the UGen300 with group mode on (async, framing + lighting, 1800 frames, same setup as above):
 
