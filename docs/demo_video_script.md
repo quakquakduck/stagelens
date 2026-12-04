@@ -80,7 +80,7 @@ hailortcli fw-control identify
 
 **鏡頭 D（螢幕錄製，40 秒）**：跑
 ```bash
-scripts/record_demo.sh --live samples/fewppl_G03_five_100-120.mp4 split
+scripts/record_demo.sh --live samples/fewppl_K05_duo_8-24.mp4 split
 ```
 從裝置檢查一路拍到畫面跑起來，一刀不剪，證明是真的在跑。
 
@@ -209,7 +209,7 @@ FPS 47.9   latency 16 ms
 ## 3. 要從隊友機器拿到的素材清單
 
 ```
-out/demo_ugen300_G03_five_100-120_split.mp4    # 鏡頭 G（另有 C02_solo／C02_trio／K05_duo／own1108 版本）
+out/demo_ugen300_K05_duo_8-24_split.mp4    # 鏡頭 G（另有 C02_solo／C02_trio／own1108 版本）
 （新錄）hailortcli_identify.mov              # 鏡頭 B
 （新錄）record_demo_live.mov                 # 鏡頭 D、E
 （新錄）cpu_run.mov ＋ npu_run.mov            # 鏡頭 F
@@ -238,11 +238,11 @@ assets/figures/stat_tiles_stage2.png         # 收尾數字卡
 hailortcli fw-control identify
 
 # 鏡頭 D/E：完整 demo（含裝置檢查，一刀不剪）
-scripts/record_demo.sh --live samples/fewppl_G03_five_100-120.mp4 split
+scripts/record_demo.sh --live samples/fewppl_K05_duo_8-24.mp4 split
 
 # 鏡頭 F：CPU 與 NPU 各錄一次，同一段 clip、同樣長度
-python src/main.py --backend cpu   --input samples/fewppl_G03_five_100-120.mp4 --view split --debug --show --max-frames 600
-python src/main.py --backend hailo --input samples/fewppl_G03_five_100-120.mp4 --view split --debug --show --max-frames 600
+python src/main.py --backend cpu   --input samples/fewppl_K05_duo_8-24.mp4 --view split --debug --show --max-frames 600
+python src/main.py --backend hailo --input samples/fewppl_K05_duo_8-24.mp4 --view split --debug --show --max-frames 600
 
 # 鏡頭 I / L：導播輔助模式（只有 detect 需要 UGen300，其餘在 CPU 重播）
 # 注意：fewppl_* 是符號連結，要用實際路徑（readlink -f），否則 preview/render 找不到 detections
